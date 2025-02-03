@@ -1,0 +1,8 @@
+//! noduswright sets out sundials.
+//!
+//! Given where a dial stands, which way its face looks and where the tip of
+//! its gnomon is, it works out where the shadow falls at every hour and on
+//! every date, and draws the lines a dial maker cuts or paints.
+
+pub mod angle;
+pub mod geom;
