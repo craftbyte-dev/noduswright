@@ -7,4 +7,5 @@
 pub mod angle;
 pub mod coord;
 pub mod geom;
+pub mod sun;
 pub mod time;
