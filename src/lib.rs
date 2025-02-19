@@ -8,6 +8,7 @@ pub mod angle;
 pub mod coord;
 pub mod geom;
 pub mod place;
+pub mod plane;
 pub mod sky;
 pub mod sun;
 pub mod time;
