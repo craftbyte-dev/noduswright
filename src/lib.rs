@@ -5,6 +5,7 @@
 //! every date, and draws the lines a dial maker cuts or paints.
 
 pub mod angle;
+pub mod cli;
 pub mod coord;
 pub mod curves;
 pub mod dial;

@@ -233,3 +233,23 @@ pub fn parse_offset(s: &str) -> Result<f64, TimeError> {
     }
     Ok(sign * (h as f64 + m as f64 / 60.0))
 }
+
+/// Writes an offset from universal time in hours as `+01:00`.
+pub fn format_offset(hours: f64) -> String {
+    let minutes = (hours * 60.0).round() as i64;
+    let sign = if minutes < 0 { '-' } else { '+' };
+    let minutes = minutes.abs();
+    format!("{sign}{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// Writes a number of minutes as hours and minutes, `2h 25m`, rounding to
+/// the minute.
+pub fn format_span(minutes: f64) -> String {
+    let m = minutes.abs().round() as i64;
+    let sign = if minutes < 0.0 && m > 0 { "-" } else { "" };
+    if m < 60 {
+        format!("{sign}{m}m")
+    } else {
+        format!("{sign}{}h {:02}m", m / 60, m % 60)
+    }
+}

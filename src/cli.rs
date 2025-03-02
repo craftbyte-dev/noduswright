@@ -1,0 +1,270 @@
+//! The command line.
+//!
+//! [`run`] takes the arguments and two writers, so the tests drive it
+//! exactly as the binary does and read what it prints.
+
+use std::error::Error;
+use std::ffi::OsString;
+use std::io::Write;
+
+use clap::{Args, Parser, Subcommand};
+
+use crate::angle;
+use crate::coord;
+use crate::place::Place;
+use crate::plane::Plane;
+use crate::sky;
+use crate::time::{self, Date};
+
+/// Everything went to plan.
+pub const OK: i32 = 0;
+/// The input could be read as arguments but not used.
+pub const PROBLEMS: i32 = 1;
+/// The arguments themselves were wrong.
+pub const USAGE: i32 = 2;
+
+#[derive(Parser)]
+#[command(name = "noduswright", version, about = "Set out sundials on any plane")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// The sun through one day at a place
+    Sun(SunArgs),
+    /// How a polar style stands on a plane
+    Plane(PlaneArgs),
+}
+
+/// Where the dial is.
+#[derive(Args)]
+struct Site {
+    /// Latitude, such as 52.2 or "52 12 N"
+    #[arg(long, allow_hyphen_values = true)]
+    lat: String,
+    /// Longitude, east positive, such as -0.12 or "0 7 W"
+    #[arg(long, allow_hyphen_values = true, default_value = "0")]
+    lon: String,
+    /// Offset of the clocks from universal time, such as +01:00
+    #[arg(long, allow_hyphen_values = true, default_value = "0")]
+    zone: String,
+}
+
+impl Site {
+    fn place(&self) -> Result<Place, Box<dyn Error>> {
+        let lat = coord::parse_latitude(&self.lat).map_err(|e| format!("--lat: {e}"))?;
+        let lon = coord::parse_longitude(&self.lon).map_err(|e| format!("--lon: {e}"))?;
+        let zone = time::parse_offset(&self.zone).map_err(|e| format!("--zone: {e}"))?;
+        Ok(Place::new(lat, lon, zone)?)
+    }
+}
+
+#[derive(Args)]
+struct SunArgs {
+    #[command(flatten)]
+    site: Site,
+    /// The day, as 2025-06-21
+    #[arg(long)]
+    date: String,
+    /// Minutes between rows of the table
+    #[arg(long, default_value_t = 60)]
+    every: u32,
+}
+
+#[derive(Args)]
+struct PlaneArgs {
+    /// Latitude, such as 52.2 or "52 12 N"
+    #[arg(long, allow_hyphen_values = true)]
+    lat: String,
+    /// Bearing the face looks towards, clockwise from north
+    #[arg(long, allow_hyphen_values = true, default_value_t = 180.0)]
+    facing: f64,
+    /// Tilt of the face from horizontal: 0 level, 90 a wall
+    #[arg(long, default_value_t = 90.0)]
+    tilt: f64,
+}
+
+/// Runs the command line and returns the exit code.
+pub fn run<I, T>(args: I, out: &mut dyn Write, err: &mut dyn Write) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let cli = match Cli::try_parse_from(args) {
+        Ok(cli) => cli,
+        Err(e) => {
+            use clap::error::ErrorKind;
+            let text = e.render().to_string();
+            return match e.kind() {
+                ErrorKind::DisplayHelp
+                | ErrorKind::DisplayVersion
+                | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
+                    let _ = write!(out, "{text}");
+                    OK
+                }
+                _ => {
+                    let _ = write!(err, "{text}");
+                    USAGE
+                }
+            };
+        }
+    };
+    let result = match cli.command {
+        Command::Sun(a) => sun(&a, out),
+        Command::Plane(a) => plane(&a, out),
+    };
+    match result {
+        Ok(()) => OK,
+        Err(e) => {
+            let _ = writeln!(err, "noduswright: {e}");
+            PROBLEMS
+        }
+    }
+}
+
+fn sun(a: &SunArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+    let place = a.site.place()?;
+    let date = Date::parse(&a.date)?;
+    if a.every == 0 || a.every > 720 {
+        return Err("--every must be between 1 and 720 minutes".into());
+    }
+    let noon_sun = place.sun(date, place.noon(date));
+    writeln!(
+        out,
+        "{date} at {} {}, zone {}",
+        angle::format_dm(place.latitude, 'N', 'S'),
+        angle::format_dm(place.longitude, 'E', 'W'),
+        time::format_offset(place.zone)
+    )?;
+    writeln!(
+        out,
+        "declination       {}",
+        angle::format_deg(noon_sun.declination, 2)
+    )?;
+    writeln!(
+        out,
+        "equation of time  {}",
+        time::format_minutes(noon_sun.equation_of_time)
+    )?;
+    let noon = time::format_time(place.noon(date));
+    match place.sunrise_sunset(date) {
+        Some((rise, set)) => writeln!(
+            out,
+            "sunrise {}  noon {noon}  sunset {}",
+            time::format_time(rise),
+            time::format_time(set)
+        )?,
+        None => writeln!(out, "no sunrise or sunset  noon {noon}")?,
+    }
+    writeln!(out, "  clock  solar  altitude  azimuth")?;
+    let mut rows = 0;
+    let mut minute = 0;
+    while minute < 1440 {
+        let clock = minute as f64 / 60.0;
+        let s = place.sun(date, clock);
+        let h = place.hour_angle(date, clock);
+        let dir = sky::direction(place.latitude, s.declination, h);
+        let alt = sky::altitude(dir);
+        if alt > 0.0 {
+            writeln!(
+                out,
+                "  {}  {}  {:>7.1}°  {:>6.1}°",
+                time::format_time(clock),
+                time::format_time(place.apparent_time(date, clock)),
+                alt,
+                sky::azimuth(dir)
+            )?;
+            rows += 1;
+        }
+        minute += a.every;
+    }
+    if rows == 0 {
+        writeln!(out, "  the sun stays below the horizon")?;
+    }
+    Ok(())
+}
+
+fn plane(a: &PlaneArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+    let lat = coord::parse_latitude(&a.lat).map_err(|e| format!("--lat: {e}"))?;
+    let plane = Plane::new(a.facing, a.tilt)?;
+    let pol = plane.polar(lat);
+    writeln!(
+        out,
+        "face looking {:.1}° tilted {:.1}° at {}",
+        plane.facing,
+        plane.tilt,
+        angle::format_dm(lat, 'N', 'S')
+    )?;
+    let dec = plane.declination();
+    let side = if dec.abs() < 0.05 {
+        String::new()
+    } else if dec > 0.0 {
+        " west".into()
+    } else {
+        " east".into()
+    };
+    writeln!(out, "declination           {:.2}°{side}", dec.abs())?;
+    writeln!(out, "reclination           {:.2}°", plane.reclination())?;
+    writeln!(out, "style height          {:.2}°", pol.style_height)?;
+    writeln!(
+        out,
+        "substyle              {}",
+        substyle_words(&plane, pol.substyle)
+    )?;
+    let dl = pol.longitude_difference;
+    let when = if dl.abs() < 0.005 {
+        "at noon".to_string()
+    } else {
+        format!(
+            "{} {} noon",
+            time::format_span(dl.abs() * 4.0),
+            if dl > 0.0 { "after" } else { "before" }
+        )
+    };
+    writeln!(out, "longitude difference  {:.2}°, {when}", dl.abs())?;
+    if pol.style_height < 0.05 {
+        writeln!(out, "the style lies parallel to the face: a polar dial")?;
+    } else if pol.style_height > 89.95 {
+        writeln!(
+            out,
+            "the style stands square to the face: an equatorial dial"
+        )?;
+    }
+    Ok(())
+}
+
+/// Says where the substyle runs on the face the way a setter out reads it:
+/// from straight down on a wall or a sloping face, from north on a level
+/// one.
+fn substyle_words(plane: &Plane, heading: f64) -> String {
+    let side = |a: f64, plus: &str, minus: &str, from: &str| {
+        if a.abs() < 0.005 {
+            from.to_string()
+        } else {
+            format!(
+                "{:.2}° {} of {from}",
+                a.abs(),
+                if a > 0.0 { plus } else { minus }
+            )
+        }
+    };
+    if plane.is_level() {
+        // on a level face u is east, so the angle from north is measured
+        // clockwise for the setter out
+        let a = -angle::signed(heading - 90.0);
+        if 180.0 - a.abs() < 0.005 {
+            "south".to_string()
+        } else {
+            side(a, "east", "west", "north")
+        }
+    } else {
+        side(
+            angle::signed(heading + 90.0),
+            "right",
+            "left",
+            "straight down",
+        )
+    }
+}

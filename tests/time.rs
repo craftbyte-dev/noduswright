@@ -2,8 +2,8 @@ mod common;
 
 use common::close;
 use noduswright::time::{
-    days_in_month, format_minutes, format_time, format_time_seconds, is_leap, parse_offset,
-    parse_time, Date, TimeError, J2000,
+    days_in_month, format_minutes, format_offset, format_span, format_time, format_time_seconds,
+    is_leap, parse_offset, parse_time, Date, TimeError, J2000,
 };
 
 fn d(y: i32, m: u32, day: u32) -> Date {
@@ -189,4 +189,20 @@ fn error_messages() {
         TimeError::BadOffset("q".into()).to_string(),
         "\"q\" is not an offset like +01:00"
     );
+}
+
+#[test]
+fn writing_offsets() {
+    assert_eq!(format_offset(0.0), "+00:00");
+    assert_eq!(format_offset(5.75), "+05:45");
+    assert_eq!(format_offset(-3.5), "-03:30");
+    assert_eq!(format_offset(-10.0), "-10:00");
+}
+
+#[test]
+fn writing_spans() {
+    assert_eq!(format_span(144.9), "2h 25m");
+    assert_eq!(format_span(59.4), "59m");
+    assert_eq!(format_span(-75.0), "-1h 15m");
+    assert_eq!(format_span(-0.2), "0m");
 }

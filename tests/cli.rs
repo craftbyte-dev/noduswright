@@ -1,0 +1,167 @@
+use std::process::Command;
+
+use noduswright::cli;
+
+/// What one run printed, and how it ended.
+pub struct Run {
+    pub code: i32,
+    pub out: String,
+    pub err: String,
+}
+
+pub fn run(args: &[&str]) -> Run {
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let mut full = vec!["noduswright"];
+    full.extend_from_slice(args);
+    let code = cli::run(full, &mut out, &mut err);
+    Run {
+        code,
+        out: String::from_utf8(out).unwrap(),
+        err: String::from_utf8(err).unwrap(),
+    }
+}
+
+#[test]
+fn help_and_version_go_to_stdout() {
+    let r = run(&["--help"]);
+    assert_eq!(r.code, cli::OK);
+    assert!(r.out.contains("Set out sundials"));
+    assert!(r.out.contains("sun"));
+    let r = run(&["--version"]);
+    assert_eq!(r.code, cli::OK);
+    assert!(r.out.starts_with("noduswright 0."));
+}
+
+#[test]
+fn unknown_commands_are_usage_errors() {
+    let r = run(&["moon"]);
+    assert_eq!(r.code, cli::USAGE);
+    assert!(r.err.contains("moon"));
+    let r = run(&["sun", "--date", "2025-06-21"]);
+    assert_eq!(r.code, cli::USAGE);
+    assert!(r.err.contains("--lat"));
+}
+
+#[test]
+fn sun_through_midsummer_day() {
+    let r = run(&[
+        "sun",
+        "--lat",
+        "51 30 N",
+        "--lon",
+        "0 7 W",
+        "--date",
+        "2025-06-21",
+    ]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(lines[0], "2025-06-21 at 51°30'N 0°07'W, zone +00:00");
+    assert_eq!(lines[1], "declination       23.44°");
+    assert_eq!(lines[2], "equation of time  -1m 52s");
+    assert_eq!(lines[3], "sunrise 03:43  noon 12:02  sunset 20:22");
+    // the sun is up from four in the morning to eight at night
+    let rows: Vec<&&str> = lines[5..].iter().collect();
+    assert_eq!(rows.len(), 17);
+    assert!(rows[0].starts_with("  04:00"));
+    assert!(rows[16].starts_with("  20:00"));
+    let noonish = rows.iter().find(|l| l.starts_with("  12:00")).unwrap();
+    assert!(noonish.contains("61.9°"), "{noonish}");
+}
+
+#[test]
+fn sun_in_the_polar_night() {
+    let r = run(&[
+        "sun",
+        "--lat",
+        "78.2",
+        "--lon",
+        "15.6",
+        "--zone",
+        "+1",
+        "--date",
+        "2025-12-21",
+    ]);
+    assert_eq!(r.code, cli::OK);
+    assert!(r.out.contains("no sunrise or sunset"));
+    assert!(r.out.contains("the sun stays below the horizon"));
+}
+
+#[test]
+fn sun_rejects_bad_values() {
+    let r = run(&["sun", "--lat", "95", "--date", "2025-06-21"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    assert_eq!(
+        r.err,
+        "noduswright: --lat: 95 is outside plus or minus 90\n"
+    );
+    let r = run(&["sun", "--lat", "52", "--date", "2025-13-01"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    assert!(r.err.contains("not a day of the calendar"));
+    let r = run(&["sun", "--lat", "52", "--date", "2025-06-01", "--every", "0"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    let r = run(&["sun", "--lat", "52", "--lon", "x", "--date", "2025-06-01"]);
+    assert!(r.err.starts_with("noduswright: --lon:"));
+    let r = run(&[
+        "sun",
+        "--lat",
+        "52",
+        "--zone",
+        "+20",
+        "--date",
+        "2025-06-01",
+    ]);
+    assert!(r.err.starts_with("noduswright: --zone:"));
+}
+
+#[test]
+fn plane_of_a_declining_wall() {
+    let r = run(&["plane", "--lat", "52", "--facing", "210"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    assert!(r.out.contains("declination           30.00° west"));
+    assert!(r.out.contains("reclination           0.00°"));
+    assert!(r.out.contains("style height          32.22°"));
+    assert!(r
+        .out
+        .contains("substyle              21.34° right of straight down"));
+    assert!(r
+        .out
+        .contains("longitude difference  36.23°, 2h 25m after noon"));
+}
+
+#[test]
+fn plane_names_the_special_cases() {
+    let r = run(&["plane", "--lat", "52", "--facing", "180", "--tilt", "52"]);
+    assert!(r.out.contains("a polar dial"));
+    let r = run(&["plane", "--lat", "52", "--facing", "0", "--tilt", "38"]);
+    assert!(r.out.contains("an equatorial dial"));
+    let r = run(&["plane", "--lat", "52", "--facing", "135"]);
+    assert!(r.out.contains("45.00° east"));
+    assert!(r.out.contains("before noon"));
+    assert!(r.out.contains("left of straight down"));
+    let r = run(&["plane", "--lat", "52", "--tilt", "0"]);
+    assert!(r.out.contains("substyle              north"));
+    assert!(r.out.contains("longitude difference  0.00°, at noon"));
+    let r = run(&["plane", "--lat", "-35", "--tilt", "0"]);
+    assert!(r.out.contains("substyle              south\n"));
+    let r = run(&["plane", "--lat", "52", "--facing", "180"]);
+    assert!(r.out.contains("substyle              straight down"));
+    let r = run(&["plane", "--lat", "52", "--tilt", "200"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    assert!(r.err.contains("tilt 200"));
+}
+
+#[test]
+fn the_binary_runs() {
+    let out = Command::new(env!("CARGO_BIN_EXE_noduswright"))
+        .args(["plane", "--lat", "40"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("style height          50.00°"));
+    let bad = Command::new(env!("CARGO_BIN_EXE_noduswright"))
+        .args(["plane"])
+        .output()
+        .unwrap();
+    assert_eq!(bad.status.code(), Some(2));
+}
