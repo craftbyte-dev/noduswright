@@ -1,0 +1,263 @@
+mod common;
+
+use common::close;
+use noduswright::spec::{Design, Extent, Lines, SpecError};
+
+const PORCH: &str = r#"
+name = "South porch"
+year = 2025
+
+[place]
+latitude = "52 12 N"
+longitude = "0 7 E"
+zone = "+00:00"
+
+[plane]
+facing = 200.5
+tilt = 90
+
+[gnomon]
+foot = [300, 380]
+height = 120
+
+[[lines]]
+kind = "hours"
+from = "06:00"
+to = "18:00"
+every = 30
+
+[[lines]]
+kind = "declinations"
+set = "solstices"
+values = [10.5]
+dates = ["2025-05-01"]
+"#;
+
+fn field_error(text: &str) -> (String, String) {
+    match Design::parse(text) {
+        Err(SpecError::Field { field, message }) => (field, message),
+        other => panic!("expected a field error, got {other:?}"),
+    }
+}
+
+fn with(replace: &str, by: &str) -> String {
+    assert!(PORCH.contains(replace), "{replace}");
+    PORCH.replacen(replace, by, 1)
+}
+
+#[test]
+fn reads_the_porch_dial() {
+    let d = Design::parse(PORCH).unwrap();
+    assert_eq!(d.name, "South porch");
+    assert_eq!(d.year, 2025);
+    close("lat", d.place.latitude, 52.2, 1e-12);
+    close("lon", d.place.longitude, 7.0 / 60.0, 1e-12);
+    close("facing", d.plane.facing, 200.5, 1e-12);
+    close("foot y", d.gnomon.foot.y, 380.0, 1e-12);
+    assert_eq!(d.lines.len(), 2);
+    match &d.lines[0] {
+        Lines::Hours { times, extent } => {
+            assert_eq!(times.len(), 25);
+            assert_eq!(*extent, Extent::Dates);
+        }
+        other => panic!("{other:?}"),
+    }
+    match &d.lines[1] {
+        Lines::Declinations(named) => {
+            let labels: Vec<&str> = named.iter().map(|n| n.label.as_str()).collect();
+            assert_eq!(
+                labels,
+                [
+                    "summer solstice",
+                    "equinoxes",
+                    "winter solstice",
+                    "+10.5°",
+                    "2025-05-01"
+                ]
+            );
+            close("may day", named[4].declination, 15.24, 0.02);
+        }
+        other => panic!("{other:?}"),
+    }
+    let dial = d.dial();
+    close("dial latitude", dial.latitude, 52.2, 1e-12);
+}
+
+#[test]
+fn defaults_fill_the_gaps() {
+    let d = Design::parse(
+        r#"
+        [place]
+        latitude = 40
+        [plane]
+        tilt = 0
+        [gnomon]
+        foot = [0, 0]
+        height = 10
+        "#,
+    )
+    .unwrap();
+    assert_eq!(d.name, "dial");
+    assert_eq!(d.year, 2025);
+    assert_eq!(d.place.longitude, 0.0);
+    assert_eq!(d.place.zone, 0.0);
+    assert_eq!(d.plane.facing, 180.0);
+    assert!(d.lines.is_empty());
+    close("obliquity", d.obliquity(), 23.4385, 0.0005);
+}
+
+#[test]
+fn numbers_or_text() {
+    let d = Design::parse(&with("latitude = \"52 12 N\"", "latitude = -33.9")).unwrap();
+    close("lat", d.place.latitude, -33.9, 1e-12);
+    let d = Design::parse(&with("zone = \"+00:00\"", "zone = 10")).unwrap();
+    close("zone", d.place.zone, 10.0, 1e-12);
+    let d = Design::parse(&with("zone = \"+00:00\"", "zone = \"UTC+5:30\"")).unwrap();
+    close("zone", d.place.zone, 5.5, 1e-12);
+}
+
+#[test]
+fn style_extent() {
+    let d = Design::parse(&with("every = 30", "every = 30\nextent = \"style\"")).unwrap();
+    assert!(matches!(
+        d.lines[0],
+        Lines::Hours {
+            extent: Extent::Style,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn bad_values_name_their_field() {
+    let cases = [
+        (
+            "latitude = \"52 12 N\"",
+            "latitude = \"52 12 E\"",
+            "place.latitude",
+            "E is not one of N or S",
+        ),
+        (
+            "longitude = \"0 7 E\"",
+            "longitude = 200",
+            "place.longitude",
+            "200 is outside plus or minus 180",
+        ),
+        (
+            "zone = \"+00:00\"",
+            "zone = \"soon\"",
+            "place.zone",
+            "\"soon\" is not an offset like +01:00",
+        ),
+        (
+            "zone = \"+00:00\"",
+            "zone = 3.3",
+            "place",
+            "zone 3.3 hours is not a time zone",
+        ),
+        (
+            "tilt = 90",
+            "tilt = 270",
+            "plane",
+            "tilt 270 is outside 0 to 180",
+        ),
+        (
+            "height = 120",
+            "height = 0",
+            "gnomon.height",
+            "0 is not a height above the face",
+        ),
+        (
+            "year = 2025",
+            "year = 1200",
+            "year",
+            "1200 is outside 1583 to 3000",
+        ),
+        (
+            "from = \"06:00\"",
+            "from = \"6am\"",
+            "lines[0].from",
+            "\"6am\" is not a time like 14:30",
+        ),
+        (
+            "to = \"18:00\"",
+            "to = \"05:00\"",
+            "lines[0].to",
+            "must be later than from",
+        ),
+        (
+            "every = 30",
+            "every = 0.5",
+            "lines[0].every",
+            "0.5 minutes is outside 1 to 240",
+        ),
+        (
+            "every = 30",
+            "every = 30\nextent = \"far\"",
+            "lines[0].extent",
+            "\"far\" is not dates or style",
+        ),
+        (
+            "set = \"solstices\"",
+            "set = \"months\"",
+            "lines[1].set",
+            "\"months\" is not solstices or zodiac",
+        ),
+        (
+            "values = [10.5]",
+            "values = [30]",
+            "lines[1].values",
+            "the sun never reaches declination 30",
+        ),
+        (
+            "dates = [\"2025-05-01\"]",
+            "dates = [\"May Day\"]",
+            "lines[1].dates",
+            "\"May Day\" is not a date like 2025-06-21",
+        ),
+    ];
+    for (from, to, want_field, want_message) in cases {
+        let (f, m) = field_error(&with(from, to));
+        assert_eq!((f.as_str(), m.as_str()), (want_field, want_message), "{to}");
+    }
+}
+
+#[test]
+fn an_empty_declination_set_is_refused() {
+    let text = with(
+        "set = \"solstices\"\nvalues = [10.5]\ndates = [\"2025-05-01\"]",
+        "",
+    );
+    let (f, m) = field_error(&text);
+    assert_eq!(f, "lines[1].set");
+    assert_eq!(m, "give a set, values or dates");
+}
+
+#[test]
+fn shape_errors_come_from_toml() {
+    let e = Design::parse(&with("[gnomon]", "[gnomen]")).unwrap_err();
+    assert!(matches!(e, SpecError::Toml(_)));
+    assert!(e.to_string().contains("gnomen"), "{e}");
+    let e = Design::parse(&with("kind = \"hours\"", "kind = \"minutes\"")).unwrap_err();
+    assert!(e.to_string().contains("minutes"), "{e}");
+    let e = Design::parse("[place]\nlatitude = 52\n").unwrap_err();
+    assert!(e.to_string().contains("missing field"), "{e}");
+}
+
+#[test]
+fn loading_a_missing_file() {
+    let e = Design::load(std::path::Path::new("no/such/dial.toml")).unwrap_err();
+    assert!(matches!(e, SpecError::Io(_)));
+    assert!(e.to_string().starts_with("no/such/dial.toml: "), "{e}");
+}
+
+#[test]
+fn loading_a_file() {
+    let dir = std::env::temp_dir().join(format!("noduswright-spec-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("porch.toml");
+    std::fs::write(&path, PORCH).unwrap();
+    let d = Design::load(&path).unwrap();
+    assert_eq!(d.name, "South porch");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -1,0 +1,320 @@
+//! A dial described in a TOML file.
+//!
+//! ```toml
+//! name = "South porch"
+//! year = 2025
+//!
+//! [place]
+//! latitude = "52 12 N"
+//! longitude = "0 7 E"
+//! zone = "+00:00"
+//!
+//! [plane]
+//! facing = 200.5    # the bearing the face looks towards
+//! tilt = 90         # a wall
+//!
+//! [gnomon]
+//! foot = [300, 380] # from the bottom left of the face
+//! height = 120
+//!
+//! [[lines]]
+//! kind = "hours"
+//! from = "06:00"
+//! to = "18:00"
+//! every = 60
+//!
+//! [[lines]]
+//! kind = "declinations"
+//! set = "solstices"
+//! ```
+//!
+//! Face coordinates are measured from the bottom left corner of the face,
+//! `x` to the right and `y` up, in whatever unit the dial is made in.
+
+use std::fmt;
+use std::path::Path;
+
+use serde::Deserialize;
+
+use crate::coord;
+use crate::curves::{self, Named};
+use crate::dial::{Dial, Gnomon};
+use crate::geom::Vec2;
+use crate::place::Place;
+use crate::plane::Plane;
+use crate::sun;
+use crate::time::{self, Date};
+
+/// Why a spec could not be used.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SpecError {
+    /// The file could not be read.
+    Io(String),
+    /// The text is not TOML of the right shape.
+    Toml(String),
+    /// A value is the right shape but cannot be used.
+    Field { field: String, message: String },
+}
+
+impl fmt::Display for SpecError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SpecError::Io(m) => write!(f, "{m}"),
+            SpecError::Toml(m) => write!(f, "{}", m.trim_end()),
+            SpecError::Field { field, message } => write!(f, "{field}: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for SpecError {}
+
+fn field(field: impl Into<String>, message: impl fmt::Display) -> SpecError {
+    SpecError::Field {
+        field: field.into(),
+        message: message.to_string(),
+    }
+}
+
+/// A number, or text to be read as one.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+enum NumOrText {
+    Num(f64),
+    Text(String),
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSpec {
+    name: Option<String>,
+    year: Option<i32>,
+    place: RawPlace,
+    plane: RawPlane,
+    gnomon: RawGnomon,
+    #[serde(default)]
+    lines: Vec<RawLines>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawPlace {
+    latitude: NumOrText,
+    #[serde(default)]
+    longitude: Option<NumOrText>,
+    #[serde(default)]
+    zone: Option<NumOrText>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawPlane {
+    facing: Option<f64>,
+    tilt: f64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawGnomon {
+    foot: [f64; 2],
+    height: f64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+enum RawLines {
+    Hours {
+        from: Option<String>,
+        to: Option<String>,
+        every: Option<f64>,
+        extent: Option<String>,
+    },
+    Declinations {
+        set: Option<String>,
+        values: Option<Vec<f64>>,
+        dates: Option<Vec<String>>,
+    },
+}
+
+/// How far an hour line is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Extent {
+    /// Between the solstice lines, the stretch the nodus reaches.
+    Dates,
+    /// From the centre of the dial, as a long polar style throws it.
+    Style,
+}
+
+/// One set of lines to draw.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Lines {
+    /// Hour lines of apparent time, at these hours.
+    Hours { times: Vec<f64>, extent: Extent },
+    /// Declination lines.
+    Declinations(Vec<Named>),
+}
+
+/// A dial ready to be set out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Design {
+    pub name: String,
+    pub year: i32,
+    pub place: Place,
+    pub plane: Plane,
+    pub gnomon: Gnomon,
+    pub lines: Vec<Lines>,
+}
+
+impl Design {
+    /// Reads a spec from TOML text.
+    pub fn parse(text: &str) -> Result<Design, SpecError> {
+        let raw: RawSpec = toml::from_str(text).map_err(|e| SpecError::Toml(e.to_string()))?;
+        build(raw)
+    }
+
+    /// Reads a spec from a file.
+    pub fn load(path: &Path) -> Result<Design, SpecError> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| SpecError::Io(format!("{}: {e}", path.display())))?;
+        Design::parse(&text)
+    }
+
+    /// The dial the spec describes.
+    pub fn dial(&self) -> Dial {
+        Dial::new(self.place.latitude, self.plane, self.gnomon)
+    }
+
+    /// The obliquity used for the solstice lines.
+    pub fn obliquity(&self) -> f64 {
+        sun::obliquity_in(self.year)
+    }
+}
+
+fn angle_of(
+    v: &NumOrText,
+    name: &str,
+    read: fn(&str) -> Result<f64, coord::ParseError>,
+) -> Result<f64, SpecError> {
+    match v {
+        NumOrText::Num(n) => read(&n.to_string()).map_err(|e| field(name, e)),
+        NumOrText::Text(t) => read(t).map_err(|e| field(name, e)),
+    }
+}
+
+fn build(raw: RawSpec) -> Result<Design, SpecError> {
+    let year = raw.year.unwrap_or(2025);
+    if !(1583..=3000).contains(&year) {
+        return Err(field("year", format!("{year} is outside 1583 to 3000")));
+    }
+    let latitude = angle_of(&raw.place.latitude, "place.latitude", coord::parse_latitude)?;
+    let longitude = match &raw.place.longitude {
+        Some(v) => angle_of(v, "place.longitude", coord::parse_longitude)?,
+        None => 0.0,
+    };
+    let zone = match &raw.place.zone {
+        None => 0.0,
+        Some(NumOrText::Num(n)) => *n,
+        Some(NumOrText::Text(t)) => time::parse_offset(t).map_err(|e| field("place.zone", e))?,
+    };
+    let place = Place::new(latitude, longitude, zone).map_err(|e| field("place", e))?;
+    let plane = Plane::new(raw.plane.facing.unwrap_or(180.0), raw.plane.tilt)
+        .map_err(|e| field("plane", e))?;
+    if !(raw.gnomon.height.is_finite() && raw.gnomon.height > 0.0) {
+        return Err(field(
+            "gnomon.height",
+            format!("{} is not a height above the face", raw.gnomon.height),
+        ));
+    }
+    let gnomon = Gnomon {
+        foot: Vec2::new(raw.gnomon.foot[0], raw.gnomon.foot[1]),
+        height: raw.gnomon.height,
+    };
+    let obliquity = sun::obliquity_in(year);
+    let mut lines = Vec::new();
+    for (k, l) in raw.lines.into_iter().enumerate() {
+        let at = |name: &str| format!("lines[{k}].{name}");
+        lines.push(match l {
+            RawLines::Hours {
+                from,
+                to,
+                every,
+                extent,
+            } => {
+                let read = |v: Option<String>, name: &str, default: f64| match v {
+                    None => Ok(default),
+                    Some(s) => time::parse_time(&s).map_err(|e| field(at(name), e)),
+                };
+                let from = read(from, "from", 0.0)?;
+                let to = read(to, "to", 24.0)?;
+                if to <= from {
+                    return Err(field(at("to"), "must be later than from"));
+                }
+                let every = every.unwrap_or(60.0);
+                if !(1.0..=240.0).contains(&every) {
+                    return Err(field(
+                        at("every"),
+                        format!("{every} minutes is outside 1 to 240"),
+                    ));
+                }
+                let extent = match extent.as_deref() {
+                    None | Some("dates") => Extent::Dates,
+                    Some("style") => Extent::Style,
+                    Some(other) => {
+                        return Err(field(
+                            at("extent"),
+                            format!("{other:?} is not dates or style"),
+                        ))
+                    }
+                };
+                Lines::Hours {
+                    times: crate::hours::times(from, to, every),
+                    extent,
+                }
+            }
+            RawLines::Declinations { set, values, dates } => {
+                let mut named = match set.as_deref() {
+                    None => Vec::new(),
+                    Some("solstices") => curves::solstices(obliquity),
+                    Some("zodiac") => curves::zodiac(obliquity),
+                    Some(other) => {
+                        return Err(field(
+                            at("set"),
+                            format!("{other:?} is not solstices or zodiac"),
+                        ))
+                    }
+                };
+                for v in values.unwrap_or_default() {
+                    if !(-obliquity..=obliquity).contains(&v) {
+                        return Err(field(
+                            at("values"),
+                            format!("the sun never reaches declination {v}"),
+                        ));
+                    }
+                    named.push(Named {
+                        label: format!("{v:+}°"),
+                        declination: v,
+                    });
+                }
+                for d in dates.unwrap_or_default() {
+                    let date = Date::parse(&d).map_err(|e| field(at("dates"), e))?;
+                    let declination = place.sun(date, place.noon(date)).declination;
+                    named.push(Named {
+                        label: d,
+                        declination,
+                    });
+                }
+                if named.is_empty() {
+                    return Err(field(at("set"), "give a set, values or dates"));
+                }
+                Lines::Declinations(named)
+            }
+        });
+    }
+    Ok(Design {
+        name: raw.name.unwrap_or_else(|| "dial".into()),
+        year,
+        place,
+        plane,
+        gnomon,
+        lines,
+    })
+}

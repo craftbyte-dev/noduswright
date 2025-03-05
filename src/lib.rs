@@ -14,5 +14,6 @@ pub mod hours;
 pub mod place;
 pub mod plane;
 pub mod sky;
+pub mod spec;
 pub mod sun;
 pub mod time;
