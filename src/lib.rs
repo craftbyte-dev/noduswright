@@ -9,6 +9,7 @@ pub mod cli;
 pub mod coord;
 pub mod curves;
 pub mod dial;
+pub mod face;
 pub mod geom;
 pub mod hours;
 pub mod place;
