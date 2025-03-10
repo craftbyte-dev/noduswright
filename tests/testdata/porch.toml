@@ -1,0 +1,27 @@
+name = "South porch"
+
+[place]
+latitude = "52 12 N"
+longitude = "0 7 E"
+
+[plane]
+facing = 200.5
+tilt = 90
+
+[gnomon]
+foot = [300, 380]
+height = 120
+
+[face]
+shape = "rectangle"
+width = 600
+height = 450
+
+[[lines]]
+kind = "hours"
+from = "06:00"
+to = "18:00"
+
+[[lines]]
+kind = "declinations"
+set = "solstices"

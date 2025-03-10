@@ -17,6 +17,11 @@
 //! foot = [300, 380] # from the bottom left of the face
 //! height = 120
 //!
+//! [face]
+//! shape = "rectangle"
+//! width = 600
+//! height = 450
+//!
 //! [[lines]]
 //! kind = "hours"
 //! from = "06:00"
@@ -39,6 +44,7 @@ use serde::Deserialize;
 use crate::coord;
 use crate::curves::{self, Named};
 use crate::dial::{Dial, Gnomon};
+use crate::face::Face;
 use crate::geom::Vec2;
 use crate::place::Place;
 use crate::plane::Plane;
@@ -91,8 +97,17 @@ struct RawSpec {
     place: RawPlace,
     plane: RawPlane,
     gnomon: RawGnomon,
+    face: Option<RawFace>,
     #[serde(default)]
     lines: Vec<RawLines>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "shape", rename_all = "lowercase", deny_unknown_fields)]
+enum RawFace {
+    Rectangle { width: f64, height: f64 },
+    Circle { centre: [f64; 2], radius: f64 },
+    Polygon { points: Vec<[f64; 2]> },
 }
 
 #[derive(Debug, Deserialize)]
@@ -161,6 +176,7 @@ pub struct Design {
     pub place: Place,
     pub plane: Plane,
     pub gnomon: Gnomon,
+    pub face: Face,
     pub lines: Vec<Lines>,
 }
 
@@ -228,6 +244,28 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
         foot: Vec2::new(raw.gnomon.foot[0], raw.gnomon.foot[1]),
         height: raw.gnomon.height,
     };
+    let face = match raw.face {
+        // without an outline, a square ten heights across round the foot
+        None => {
+            let r = 5.0 * gnomon.height;
+            let (x, y) = (gnomon.foot.x, gnomon.foot.y);
+            Face::Polygon(vec![
+                Vec2::new(x - r, y - r),
+                Vec2::new(x + r, y - r),
+                Vec2::new(x + r, y + r),
+                Vec2::new(x - r, y + r),
+            ])
+        }
+        Some(RawFace::Rectangle { width, height }) => Face::Rectangle { width, height },
+        Some(RawFace::Circle { centre, radius }) => Face::Circle {
+            centre: Vec2::new(centre[0], centre[1]),
+            radius,
+        },
+        Some(RawFace::Polygon { points }) => {
+            Face::Polygon(points.iter().map(|p| Vec2::new(p[0], p[1])).collect())
+        }
+    };
+    face.check().map_err(|e| field("face", e))?;
     let obliquity = sun::obliquity_in(year);
     let mut lines = Vec::new();
     for (k, l) in raw.lines.into_iter().enumerate() {
@@ -315,6 +353,7 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
         place,
         plane,
         gnomon,
+        face,
         lines,
     })
 }

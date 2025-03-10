@@ -1,0 +1,108 @@
+//! Every line of a dial, worked out and cut to its face.
+
+use crate::curves::{self, Polyline};
+use crate::face::Face;
+use crate::geom::Vec2;
+use crate::hours::{self, Segment};
+use crate::spec::{Design, Extent, Lines};
+use crate::time;
+
+/// The hour lines for one time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HourMark {
+    /// Apparent solar time in hours.
+    pub time: f64,
+    pub label: String,
+    /// What is left of the line on the face. Usually one piece, none when
+    /// the hour misses the face or is never lit, more on an outline with a
+    /// hollow in it.
+    pub pieces: Vec<Segment>,
+}
+
+/// One declination line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Curve {
+    pub label: String,
+    pub declination: f64,
+    pub pieces: Vec<Polyline>,
+}
+
+/// A dial set out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Layout {
+    pub name: String,
+    pub face: Face,
+    /// The foot of the gnomon, under the nodus.
+    pub foot: Vec2,
+    /// The centre of the dial, if it has one and it is on the face.
+    pub centre: Option<Vec2>,
+    pub hours: Vec<HourMark>,
+    pub curves: Vec<Curve>,
+}
+
+/// Degrees of hour angle between samples of a declination line.
+pub const STEP: f64 = 1.0;
+
+/// The label of an apparent time on a dial: the hour alone on the hour, and
+/// hours and minutes between.
+pub fn hour_label(t: f64) -> String {
+    let minutes = (t * 60.0).round() as i64;
+    if minutes % 60 == 0 {
+        format!("{}", minutes / 60)
+    } else {
+        time::format_time(t)
+    }
+}
+
+/// Sets out a design.
+pub fn lay_out(design: &Design) -> Layout {
+    let dial = design.dial();
+    let face = design.face.clone();
+    // nothing beyond the furthest corner of the face can show on it
+    let reach = face.furthest_from(dial.gnomon.foot) * 1.01 + dial.gnomon.height * 0.01;
+    let eps = design.obliquity();
+    let mut hours_out = Vec::new();
+    let mut curves_out = Vec::new();
+    for set in &design.lines {
+        match set {
+            Lines::Hours { times, extent } => {
+                for &t in times {
+                    let ha = hours::hour_angle_of(t);
+                    let seg = match extent {
+                        Extent::Dates => {
+                            hours::hour_line(&dial, ha, -eps, eps, reach).map(|l| l.segment)
+                        }
+                        Extent::Style => hours::style_line(&dial, ha, -eps, eps, reach),
+                    };
+                    let pieces = seg.map(|s| face.clip_segment(s)).unwrap_or_default();
+                    hours_out.push(HourMark {
+                        time: t,
+                        label: hour_label(t),
+                        pieces,
+                    });
+                }
+            }
+            Lines::Declinations(named) => {
+                for n in named {
+                    let pieces = curves::declination_line(&dial, n.declination, STEP, reach)
+                        .iter()
+                        .flat_map(|p| face.clip_polyline(p))
+                        .collect();
+                    curves_out.push(Curve {
+                        label: n.label.clone(),
+                        declination: n.declination,
+                        pieces,
+                    });
+                }
+            }
+        }
+    }
+    Layout {
+        name: design.name.clone(),
+        foot: dial.gnomon.foot,
+        centre: dial.centre().filter(|c| face.contains(*c)),
+        face,
+        hours: hours_out,
+        curves: curves_out,
+    }
+}

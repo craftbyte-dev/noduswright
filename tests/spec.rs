@@ -1,6 +1,8 @@
 mod common;
 
 use common::close;
+use noduswright::face::Face;
+use noduswright::geom::Vec2;
 use noduswright::spec::{Design, Extent, Lines, SpecError};
 
 const PORCH: &str = r#"
@@ -19,6 +21,11 @@ tilt = 90
 [gnomon]
 foot = [300, 380]
 height = 120
+
+[face]
+shape = "rectangle"
+width = 600
+height = 450
 
 [[lines]]
 kind = "hours"
@@ -260,4 +267,48 @@ fn loading_a_file() {
     let d = Design::load(&path).unwrap();
     assert_eq!(d.name, "South porch");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn faces() {
+    let d = Design::parse(PORCH).unwrap();
+    assert_eq!(
+        d.face,
+        Face::Rectangle {
+            width: 600.0,
+            height: 450.0
+        }
+    );
+    let round = with(
+        "shape = \"rectangle\"\nwidth = 600\nheight = 450",
+        "shape = \"circle\"\ncentre = [300, 300]\nradius = 280",
+    );
+    assert!(
+        matches!(Design::parse(&round).unwrap().face, Face::Circle { radius, .. } if radius == 280.0)
+    );
+    let poly = with(
+        "shape = \"rectangle\"\nwidth = 600\nheight = 450",
+        "shape = \"polygon\"\npoints = [[0, 0], [600, 0], [300, 450]]",
+    );
+    assert!(matches!(Design::parse(&poly).unwrap().face, Face::Polygon(ref p) if p.len() == 3));
+    let bad = with("width = 600", "width = -1");
+    let (f, m) = field_error(&bad);
+    assert_eq!(
+        (f.as_str(), m.as_str()),
+        ("face", "width -1 is not a positive size")
+    );
+    let e = Design::parse(&with("shape = \"rectangle\"", "shape = \"oval\"")).unwrap_err();
+    assert!(e.to_string().contains("oval"), "{e}");
+}
+
+#[test]
+fn a_missing_face_is_a_square_round_the_foot() {
+    let text = with(
+        "[face]\nshape = \"rectangle\"\nwidth = 600\nheight = 450\n",
+        "",
+    );
+    let d = Design::parse(&text).unwrap();
+    let (lo, hi) = d.face.bounds();
+    assert_eq!(lo, Vec2::new(-300.0, -220.0));
+    assert_eq!(hi, Vec2::new(900.0, 980.0));
 }

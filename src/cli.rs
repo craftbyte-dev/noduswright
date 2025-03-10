@@ -6,14 +6,18 @@
 use std::error::Error;
 use std::ffi::OsString;
 use std::io::Write;
+use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 
 use crate::angle;
 use crate::coord;
+use crate::geom::Vec2;
+use crate::layout;
 use crate::place::Place;
 use crate::plane::Plane;
 use crate::sky;
+use crate::spec::Design;
 use crate::time::{self, Date};
 
 /// Everything went to plan.
@@ -36,6 +40,14 @@ enum Command {
     Sun(SunArgs),
     /// How a polar style stands on a plane
     Plane(PlaneArgs),
+    /// Set out every line of a dial described in a spec file
+    Layout(LayoutArgs),
+}
+
+#[derive(Args)]
+struct LayoutArgs {
+    /// The dial's spec, a TOML file
+    spec: PathBuf,
 }
 
 /// Where the dial is.
@@ -114,6 +126,7 @@ where
     let result = match cli.command {
         Command::Sun(a) => sun(&a, out),
         Command::Plane(a) => plane(&a, out),
+        Command::Layout(a) => layout(&a, out),
     };
     match result {
         Ok(()) => OK,
@@ -267,4 +280,73 @@ fn substyle_words(plane: &Plane, heading: f64) -> String {
             "straight down",
         )
     }
+}
+
+fn point(p: Vec2) -> String {
+    let z = |v: f64| if v.abs() < 0.05 { 0.0 } else { v };
+    format!("({:.1}, {:.1})", z(p.x), z(p.y))
+}
+
+fn layout(a: &LayoutArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+    let design = Design::load(&a.spec)?;
+    let dial = design.dial();
+    let plan = layout::lay_out(&design);
+    let pol = dial.polar();
+    writeln!(
+        out,
+        "{}: {} {}, face looking {:.1}° tilted {:.1}°",
+        plan.name,
+        angle::format_dm(design.place.latitude, 'N', 'S'),
+        angle::format_dm(design.place.longitude, 'E', 'W'),
+        design.plane.facing,
+        design.plane.tilt
+    )?;
+    writeln!(
+        out,
+        "style height {:.2}°, substyle {}",
+        pol.style_height,
+        substyle_words(&design.plane, pol.substyle)
+    )?;
+    let centre = match dial.centre() {
+        Some(c) if plan.centre.is_some() => format!("centre {}", point(c)),
+        Some(c) => format!("centre {} off the face", point(c)),
+        None => "no centre, the hour lines are parallel".to_string(),
+    };
+    writeln!(
+        out,
+        "{centre}, nodus {} off the face over {}",
+        design.gnomon.height,
+        point(plan.foot)
+    )?;
+    if !plan.hours.is_empty() {
+        writeln!(out)?;
+        writeln!(out, "hour    from            to")?;
+        for h in &plan.hours {
+            if h.pieces.is_empty() {
+                writeln!(out, "{:<6}  not on the face", h.label)?;
+            }
+            for p in &h.pieces {
+                writeln!(out, "{:<6}  {:<14}  {}", h.label, point(p.a), point(p.b))?;
+            }
+        }
+    }
+    if !plan.curves.is_empty() {
+        writeln!(out)?;
+        writeln!(out, "declination lines")?;
+        for c in &plan.curves {
+            let points: usize = c.pieces.iter().map(Vec::len).sum();
+            let what = match c.pieces.len() {
+                0 => "not on the face".to_string(),
+                1 => format!("{points} points"),
+                n => format!("{n} pieces, {points} points"),
+            };
+            writeln!(
+                out,
+                "{:<18} {:>7}  {what}",
+                c.label,
+                angle::format_deg(c.declination, 2)
+            )?;
+        }
+    }
+    Ok(())
 }

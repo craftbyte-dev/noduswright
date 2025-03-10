@@ -165,3 +165,34 @@ fn the_binary_runs() {
         .unwrap();
     assert_eq!(bad.status.code(), Some(2));
 }
+
+#[test]
+fn layout_of_the_porch() {
+    let r = run(&["layout", "tests/testdata/porch.toml"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(
+        lines[0],
+        "South porch: 52°12'N 0°07'E, face looking 200.5° tilted 90.0°"
+    );
+    assert_eq!(
+        lines[1],
+        "style height 35.04°, substyle 15.20° right of straight down"
+    );
+    assert_eq!(
+        lines[2],
+        "centre (255.1, 545.2) off the face, nodus 120 off the face over (300.0, 380.0)"
+    );
+    assert!(lines.contains(&"6       not on the face"));
+    assert!(lines.contains(&"12      (255.1, 347.2)  (255.1, 146.6)"));
+    assert!(lines.contains(&"summer solstice     23.44°  94 points"));
+}
+
+#[test]
+fn layout_of_a_missing_file() {
+    let r = run(&["layout", "tests/testdata/nothing.toml"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    assert!(r
+        .err
+        .starts_with("noduswright: tests/testdata/nothing.toml: "));
+}

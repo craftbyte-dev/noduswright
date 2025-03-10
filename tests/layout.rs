@@ -1,0 +1,168 @@
+mod common;
+
+use common::close;
+use noduswright::angle;
+use noduswright::geom::Vec2;
+use noduswright::layout::{self, hour_label};
+use noduswright::sky;
+use noduswright::spec::Design;
+
+const PORCH: &str = include_str!("testdata/porch.toml");
+
+fn porch() -> Design {
+    Design::parse(PORCH).unwrap()
+}
+
+/// The declination and hour angle of the sun that throws the shadow on a
+/// point of the face.
+fn sun_for(d: &Design, p: Vec2) -> (f64, f64) {
+    let dial = d.dial();
+    let towards = dial.nodus() - dial.plane.from_face(p, 0.0);
+    sky::equatorial(dial.latitude, towards)
+}
+
+#[test]
+fn labels() {
+    assert_eq!(hour_label(6.0), "6");
+    assert_eq!(hour_label(13.0), "13");
+    assert_eq!(hour_label(13.5), "13:30");
+    assert_eq!(hour_label(9.25), "09:15");
+}
+
+#[test]
+fn every_hour_line_point_is_at_its_hour() {
+    let d = porch();
+    let plan = layout::lay_out(&d);
+    assert_eq!(plan.hours.len(), 13);
+    let mut drawn = 0;
+    for h in &plan.hours {
+        for seg in &h.pieces {
+            for p in [seg.a, seg.b, seg.midpoint()] {
+                assert!(plan.face.contains(p), "{} at {p:?}", h.label);
+                let (dec, ha) = sun_for(&d, p);
+                close(&h.label, ha, 15.0 * (h.time - 12.0), 1e-6);
+                assert!(dec.abs() <= d.obliquity() + 1e-6, "{} dec {dec}", h.label);
+            }
+            drawn += 1;
+        }
+    }
+    assert_eq!(drawn, 9);
+}
+
+#[test]
+fn the_porch_misses_the_early_morning() {
+    let plan = layout::lay_out(&porch());
+    let missing: Vec<&str> = plan
+        .hours
+        .iter()
+        .filter(|h| h.pieces.is_empty())
+        .map(|h| h.label.as_str())
+        .collect();
+    assert_eq!(missing, ["6", "7", "8", "18"]);
+}
+
+#[test]
+fn noon_is_vertical_under_the_centre() {
+    let d = porch();
+    let plan = layout::lay_out(&d);
+    let noon = plan.hours.iter().find(|h| h.label == "12").unwrap();
+    let c = d.dial().centre().unwrap();
+    // the centre is above the top of the face, so it is not reported
+    assert!(c.y > 450.0);
+    assert!(plan.centre.is_none());
+    let seg = noon.pieces[0];
+    close("vertical", seg.a.x, seg.b.x, 1e-9);
+    close("under the centre", seg.a.x, c.x, 1e-9);
+}
+
+#[test]
+fn curves_follow_their_declination() {
+    let d = porch();
+    let plan = layout::lay_out(&d);
+    assert_eq!(plan.curves.len(), 3);
+    for c in &plan.curves {
+        assert_eq!(c.pieces.len(), 1, "{}", c.label);
+        for p in &c.pieces[0] {
+            assert!(plan.face.contains(*p));
+            // the ends cut by the face lie on a chord between two samples,
+            // a whisker off the true curve
+            close(&c.label, sun_for(&d, *p).0, c.declination, 1e-3);
+        }
+    }
+}
+
+#[test]
+fn style_lines_start_at_the_centre() {
+    let text = PORCH
+        .replace(
+            "[[lines]]\nkind = \"hours\"",
+            "[[lines]]\nkind = \"hours\"\nextent = \"style\"",
+        )
+        .replace("foot = [300, 380]", "foot = [300, 200]");
+    let d = Design::parse(&text).unwrap();
+    let plan = layout::lay_out(&d);
+    let c = plan.centre.expect("the centre is on the face now");
+    for h in &plan.hours {
+        for seg in &h.pieces {
+            assert!(seg.a.close_to(c, 1e-6), "{} starts at {:?}", h.label, seg.a);
+            // and runs to the edge of the face
+            let b = seg.b;
+            let on_edge = b.x.abs() < 1e-6 || (b.x - 600.0).abs() < 1e-6 || b.y.abs() < 1e-6;
+            assert!(on_edge, "{} ends at {b:?}", h.label);
+        }
+    }
+    let six = plan.hours.iter().find(|h| h.label == "6").unwrap();
+    assert!(
+        six.pieces.is_empty(),
+        "the sun never shines on the wall at six"
+    );
+}
+
+#[test]
+fn horizontal_dial_on_a_round_face() {
+    let d = Design::parse(
+        r#"
+        [place]
+        latitude = 40
+        [plane]
+        tilt = 0
+        [gnomon]
+        foot = [0, 0]
+        height = 30
+        [face]
+        shape = "circle"
+        centre = [0, 0]
+        radius = 150
+        [[lines]]
+        kind = "hours"
+        from = "04:00"
+        to = "20:00"
+        [[lines]]
+        kind = "declinations"
+        set = "zodiac"
+        "#,
+    )
+    .unwrap();
+    let plan = layout::lay_out(&d);
+    // the hour lines between the solstices run from the winter end to the
+    // summer end, so read their direction from the centre
+    let centre = plan.centre.expect("the centre is inside the circle");
+    let from_centre = |label: &str| {
+        let h = plan.hours.iter().find(|h| h.label == label).unwrap();
+        (h.pieces[0].midpoint() - centre).heading()
+    };
+    // the noon line runs north
+    close("noon heading", from_centre("12"), 90.0, 1e-9);
+    // three hours after noon the line is at atan(sin 40 tan 45) east of north
+    let want = angle::atan(angle::sin(40.0) * angle::tan(45.0));
+    close("15 h", 90.0 - from_centre("15"), want, 1e-6);
+    close("9 h", from_centre("9") - 90.0, want, 1e-6);
+    // the zodiac gives seven lines; the summer ones stay inside the circle
+    // while the winter ones run off it
+    assert_eq!(plan.curves.len(), 7);
+    for c in &plan.curves {
+        for p in c.pieces.iter().flatten() {
+            assert!(p.len() <= 150.0 + 1e-6);
+        }
+    }
+}
