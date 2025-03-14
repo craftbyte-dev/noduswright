@@ -18,4 +18,5 @@ pub mod plane;
 pub mod sky;
 pub mod spec;
 pub mod sun;
+pub mod svg;
 pub mod time;

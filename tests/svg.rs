@@ -1,0 +1,111 @@
+use noduswright::layout;
+use noduswright::spec::Design;
+use noduswright::svg::{self, Options};
+
+const PORCH: &str = include_str!("testdata/porch.toml");
+
+fn drawing(text: &str, opt: &Options) -> String {
+    svg::render(&layout::lay_out(&Design::parse(text).unwrap()), opt)
+}
+
+/// The value of an attribute in the first element that has it.
+fn attr<'a>(s: &'a str, element: &str, name: &str) -> &'a str {
+    let start = s.find(&format!("<{element}")).unwrap();
+    let rest = &s[start..];
+    let key = format!(" {name}=\"");
+    let i = rest.find(&key).unwrap() + key.len();
+    let j = rest[i..].find('"').unwrap();
+    &rest[i..i + j]
+}
+
+#[test]
+fn numbers_are_short() {
+    assert_eq!(svg::num(12.0), "12");
+    assert_eq!(svg::num(12.5), "12.5");
+    assert_eq!(svg::num(1.0 / 3.0), "0.333");
+    assert_eq!(svg::num(-0.0001), "0");
+    assert_eq!(svg::num(-2.25), "-2.25");
+}
+
+#[test]
+fn text_is_escaped() {
+    assert_eq!(
+        svg::escape(r#"Tom & "Jerry" <'s>"#),
+        "Tom &amp; &quot;Jerry&quot; &lt;&apos;s&gt;"
+    );
+}
+
+#[test]
+fn the_drawing_is_full_size() {
+    let s = drawing(PORCH, &Options::default());
+    assert!(s.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\""));
+    assert!(s.ends_with("</svg>\n"));
+    assert_eq!(attr(&s, "svg", "width"), "620mm");
+    assert_eq!(attr(&s, "svg", "height"), "470mm");
+    assert_eq!(attr(&s, "svg", "viewBox"), "0 0 620 470");
+    assert!(s.contains("<title>South porch</title>"));
+}
+
+#[test]
+fn every_drawn_hour_is_a_line_with_a_number() {
+    let s = drawing(PORCH, &Options::default());
+    assert_eq!(s.matches("<line ").count(), 9);
+    assert_eq!(s.matches("<text ").count(), 9);
+    assert!(s.contains(r#"<line data-hour="12""#));
+    assert!(!s.contains(r#"<line data-hour="6""#));
+    assert!(s.contains(">12</text>"));
+    let quiet = drawing(
+        PORCH,
+        &Options {
+            labels: false,
+            ..Options::default()
+        },
+    );
+    assert_eq!(quiet.matches("<text ").count(), 0);
+}
+
+#[test]
+fn y_is_turned_over() {
+    // the noon line runs from (255.1, 347.2) to (255.1, 146.6) on the face;
+    // with a margin of 10 and a face 450 high that is y = 112.8 and 313.4
+    let s = drawing(PORCH, &Options::default());
+    let i = s.find(r#"<line data-hour="12""#).unwrap();
+    let line = &s[i..s[i..].find('\n').unwrap() + i];
+    assert_eq!(attr(line, "line", "x1"), attr(line, "line", "x2"));
+    let y1: f64 = attr(line, "line", "y1").parse().unwrap();
+    let y2: f64 = attr(line, "line", "y2").parse().unwrap();
+    assert!((y1 - 112.8).abs() < 0.1, "{y1}");
+    assert!((y2 - 313.4).abs() < 0.1, "{y2}");
+}
+
+#[test]
+fn declination_lines_are_polylines() {
+    let s = drawing(PORCH, &Options::default());
+    assert_eq!(s.matches("<polyline ").count(), 3);
+    assert!(s.contains(r#"data-label="summer solstice""#));
+}
+
+#[test]
+fn foot_and_centre() {
+    let s = drawing(PORCH, &Options::default());
+    assert_eq!(attr(&s, "circle class=\"foot\"", "cx"), "310");
+    assert_eq!(attr(&s, "circle class=\"foot\"", "cy"), "80");
+    // the porch centre is off the top of the face, so it is not drawn
+    assert!(!s.contains("class=\"centre\""));
+    let low = PORCH.replace("foot = [300, 380]", "foot = [300, 200]");
+    assert!(drawing(&low, &Options::default()).contains("class=\"centre\""));
+}
+
+#[test]
+fn units_and_margin() {
+    let s = drawing(
+        PORCH,
+        &Options {
+            units: "".into(),
+            margin: 0.0,
+            labels: true,
+        },
+    );
+    assert_eq!(attr(&s, "svg", "width"), "600");
+    assert_eq!(attr(&s, "svg", "viewBox"), "0 0 600 450");
+}

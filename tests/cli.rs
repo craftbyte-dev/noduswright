@@ -196,3 +196,52 @@ fn layout_of_a_missing_file() {
         .err
         .starts_with("noduswright: tests/testdata/nothing.toml: "));
 }
+
+#[test]
+fn svg_to_stdout_and_to_a_file() {
+    let r = run(&["svg", "tests/testdata/porch.toml"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    assert!(r.out.starts_with("<svg "));
+    assert_eq!(r.out.matches("<line ").count(), 9);
+    let r = run(&[
+        "svg",
+        "--no-numbers",
+        "--units",
+        "none",
+        "tests/testdata/porch.toml",
+    ]);
+    assert!(!r.out.contains("<text "));
+    assert!(r.out.contains("width=\"620\""));
+    let dir = std::env::temp_dir().join(format!("noduswright-cli-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("porch.svg");
+    let r = run(&[
+        "svg",
+        "tests/testdata/porch.toml",
+        "-o",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(r.code, cli::OK);
+    assert!(r.out.is_empty());
+    assert!(std::fs::read_to_string(&path)
+        .unwrap()
+        .contains("<title>South porch</title>"));
+    let r = run(&[
+        "svg",
+        "tests/testdata/porch.toml",
+        "-o",
+        dir.join("no/such/dir.svg").to_str().unwrap(),
+    ]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn svg_refuses_odd_units() {
+    let r = run(&["svg", "--units", "furlong", "tests/testdata/porch.toml"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    assert_eq!(
+        r.err,
+        "noduswright: --units: \"furlong\" is not mm, cm, in or none\n"
+    );
+}

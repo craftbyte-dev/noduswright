@@ -18,6 +18,7 @@ use crate::place::Place;
 use crate::plane::Plane;
 use crate::sky;
 use crate::spec::Design;
+use crate::svg as draw;
 use crate::time::{self, Date};
 
 /// Everything went to plan.
@@ -42,6 +43,23 @@ enum Command {
     Plane(PlaneArgs),
     /// Set out every line of a dial described in a spec file
     Layout(LayoutArgs),
+    /// Draw a dial described in a spec file as SVG
+    Svg(SvgArgs),
+}
+
+#[derive(Args)]
+struct SvgArgs {
+    /// The dial's spec, a TOML file
+    spec: PathBuf,
+    /// Write the drawing here instead of to standard output
+    #[arg(short, long)]
+    output: Option<PathBuf>,
+    /// The unit the face is measured in: mm, cm, in or none
+    #[arg(long, default_value = "mm")]
+    units: String,
+    /// Leave the hour numbers off
+    #[arg(long)]
+    no_numbers: bool,
 }
 
 #[derive(Args)]
@@ -127,6 +145,7 @@ where
         Command::Sun(a) => sun(&a, out),
         Command::Plane(a) => plane(&a, out),
         Command::Layout(a) => layout(&a, out),
+        Command::Svg(a) => svg(&a, out),
     };
     match result {
         Ok(()) => OK,
@@ -347,6 +366,29 @@ fn layout(a: &LayoutArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
                 angle::format_deg(c.declination, 2)
             )?;
         }
+    }
+    Ok(())
+}
+
+fn svg(a: &SvgArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+    let units = match a.units.as_str() {
+        "mm" | "cm" | "in" => a.units.clone(),
+        "none" => String::new(),
+        other => return Err(format!("--units: {other:?} is not mm, cm, in or none").into()),
+    };
+    let design = Design::load(&a.spec)?;
+    let plan = layout::lay_out(&design);
+    let text = draw::render(
+        &plan,
+        &draw::Options {
+            units,
+            labels: !a.no_numbers,
+            ..draw::Options::default()
+        },
+    );
+    match &a.output {
+        Some(path) => std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?,
+        None => out.write_all(text.as_bytes())?,
     }
     Ok(())
 }
