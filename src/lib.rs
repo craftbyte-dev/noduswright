@@ -4,6 +4,7 @@
 //! its gnomon is, it works out where the shadow falls at every hour and on
 //! every date, and draws the lines a dial maker cuts or paints.
 
+pub mod analemma;
 pub mod angle;
 pub mod cli;
 pub mod coord;
