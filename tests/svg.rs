@@ -109,3 +109,13 @@ fn units_and_margin() {
     assert_eq!(attr(&s, "svg", "width"), "600");
     assert_eq!(attr(&s, "svg", "viewBox"), "0 0 600 450");
 }
+
+#[test]
+fn mean_time_lines_are_dashed() {
+    let s = drawing(include_str!("testdata/garden.toml"), &Options::default());
+    assert!(s.contains(
+        r#"<g class="mean" fill="none" stroke="black" stroke-width="0.667" stroke-dasharray="4">"#
+    ));
+    assert_eq!(s.matches("<polyline data-clock=").count(), 4);
+    assert_eq!(s.matches("<polyline data-clock=\"13\"").count(), 2);
+}

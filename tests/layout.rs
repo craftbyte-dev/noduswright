@@ -166,3 +166,40 @@ fn horizontal_dial_on_a_round_face() {
         }
     }
 }
+
+const GARDEN: &str = include_str!("testdata/garden.toml");
+
+#[test]
+fn mean_time_lines_on_the_garden_dial() {
+    let d = Design::parse(GARDEN).unwrap();
+    let plan = layout::lay_out(&d);
+    assert_eq!(plan.mean.len(), 3);
+    let labels: Vec<&str> = plan.mean.iter().map(|m| m.label.as_str()).collect();
+    assert_eq!(labels, ["12", "13", "12"]);
+    // noon by the clock in Bristol is the whole figure on the face
+    assert_eq!(plan.mean[0].pieces.len(), 1);
+    assert_eq!(plan.mean[0].pieces[0].len(), 366);
+    // the winter loop of one o'clock runs off the top of the face
+    assert_eq!(plan.mean[1].pieces.len(), 2);
+    for m in &plan.mean {
+        for p in m.pieces.iter().flatten() {
+            assert!(plan.face.contains(*p));
+        }
+    }
+    // the half year of local noon has half the days
+    let days = plan.mean[2].pieces[0].len();
+    assert!((180..=186).contains(&days), "{days}");
+}
+
+#[test]
+fn clock_noon_lies_west_of_the_sun_in_bristol() {
+    let plan = layout::lay_out(&Design::parse(GARDEN).unwrap());
+    let apparent_noon_x = plan.hours.iter().find(|h| h.label == "12").unwrap().pieces[0]
+        .a
+        .x;
+    let zone = &plan.mean[0].pieces[0];
+    let mean_x = zone.iter().map(|p| p.x).sum::<f64>() / zone.len() as f64;
+    assert!(mean_x < apparent_noon_x - 1.0, "{mean_x}");
+    let local = &plan.mean[2].pieces[0];
+    assert!(local.iter().any(|p| p.x > apparent_noon_x));
+}

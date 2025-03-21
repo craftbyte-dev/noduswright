@@ -41,6 +41,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
+use crate::analemma::{Clock, Half};
 use crate::coord;
 use crate::curves::{self, Named};
 use crate::dial::{Dial, Gnomon};
@@ -143,6 +144,13 @@ enum RawLines {
         every: Option<f64>,
         extent: Option<String>,
     },
+    Mean {
+        from: Option<String>,
+        to: Option<String>,
+        every: Option<f64>,
+        clock: Option<String>,
+        half: Option<String>,
+    },
     Declinations {
         set: Option<String>,
         values: Option<Vec<f64>>,
@@ -166,6 +174,12 @@ pub enum Lines {
     Hours { times: Vec<f64>, extent: Extent },
     /// Declination lines.
     Declinations(Vec<Named>),
+    /// Hour lines of mean time, at these clock times.
+    Mean {
+        times: Vec<f64>,
+        clock: Clock,
+        half: Half,
+    },
 }
 
 /// A dial ready to be set out.
@@ -277,22 +291,7 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
                 every,
                 extent,
             } => {
-                let read = |v: Option<String>, name: &str, default: f64| match v {
-                    None => Ok(default),
-                    Some(s) => time::parse_time(&s).map_err(|e| field(at(name), e)),
-                };
-                let from = read(from, "from", 0.0)?;
-                let to = read(to, "to", 24.0)?;
-                if to <= from {
-                    return Err(field(at("to"), "must be later than from"));
-                }
-                let every = every.unwrap_or(60.0);
-                if !(1.0..=240.0).contains(&every) {
-                    return Err(field(
-                        at("every"),
-                        format!("{every} minutes is outside 1 to 240"),
-                    ));
-                }
+                let times = read_times(k, from, to, every)?;
                 let extent = match extent.as_deref() {
                     None | Some("dates") => Extent::Dates,
                     Some("style") => Extent::Style,
@@ -303,10 +302,38 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
                         ))
                     }
                 };
-                Lines::Hours {
-                    times: crate::hours::times(from, to, every),
-                    extent,
-                }
+                Lines::Hours { times, extent }
+            }
+            RawLines::Mean {
+                from,
+                to,
+                every,
+                clock,
+                half,
+            } => {
+                let times = read_times(k, from, to, every)?;
+                let clock = match clock.as_deref() {
+                    None | Some("zone") => Clock::Zone,
+                    Some("local") => Clock::Local,
+                    Some(other) => {
+                        return Err(field(
+                            at("clock"),
+                            format!("{other:?} is not zone or local"),
+                        ))
+                    }
+                };
+                let half = match half.as_deref() {
+                    None | Some("both") => Half::Both,
+                    Some("rising") => Half::Rising,
+                    Some("falling") => Half::Falling,
+                    Some(other) => {
+                        return Err(field(
+                            at("half"),
+                            format!("{other:?} is not both, rising or falling"),
+                        ))
+                    }
+                };
+                Lines::Mean { times, clock, half }
             }
             RawLines::Declinations { set, values, dates } => {
                 let mut named = match set.as_deref() {
@@ -356,4 +383,32 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
         face,
         lines,
     })
+}
+
+/// Reads the `from`, `to` and `every` of a set of hour lines into the times
+/// they give, in hours.
+fn read_times(
+    k: usize,
+    from: Option<String>,
+    to: Option<String>,
+    every: Option<f64>,
+) -> Result<Vec<f64>, SpecError> {
+    let at = |name: &str| format!("lines[{k}].{name}");
+    let read = |v: Option<String>, name: &str, default: f64| match v {
+        None => Ok(default),
+        Some(s) => time::parse_time(&s).map_err(|e| field(at(name), e)),
+    };
+    let from = read(from, "from", 0.0)?;
+    let to = read(to, "to", 24.0)?;
+    if to < from {
+        return Err(field(at("to"), "must not be before from"));
+    }
+    let every = every.unwrap_or(60.0);
+    if !(1.0..=240.0).contains(&every) {
+        return Err(field(
+            at("every"),
+            format!("{every} minutes is outside 1 to 240"),
+        ));
+    }
+    Ok(crate::hours::times(from, to, every))
 }

@@ -1,5 +1,6 @@
 //! Every line of a dial, worked out and cut to its face.
 
+use crate::analemma;
 use crate::curves::{self, Polyline};
 use crate::face::Face;
 use crate::geom::Vec2;
@@ -27,6 +28,15 @@ pub struct Curve {
     pub pieces: Vec<Polyline>,
 }
 
+/// A mean time line for one clock time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeanMark {
+    /// Clock time in hours.
+    pub time: f64,
+    pub label: String,
+    pub pieces: Vec<Polyline>,
+}
+
 /// A dial set out.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
@@ -38,6 +48,7 @@ pub struct Layout {
     pub centre: Option<Vec2>,
     pub hours: Vec<HourMark>,
     pub curves: Vec<Curve>,
+    pub mean: Vec<MeanMark>,
 }
 
 /// Degrees of hour angle between samples of a declination line.
@@ -63,6 +74,7 @@ pub fn lay_out(design: &Design) -> Layout {
     let eps = design.obliquity();
     let mut hours_out = Vec::new();
     let mut curves_out = Vec::new();
+    let mut mean_out = Vec::new();
     for set in &design.lines {
         match set {
             Lines::Hours { times, extent } => {
@@ -76,6 +88,27 @@ pub fn lay_out(design: &Design) -> Layout {
                     };
                     let pieces = seg.map(|s| face.clip_segment(s)).unwrap_or_default();
                     hours_out.push(HourMark {
+                        time: t,
+                        label: hour_label(t),
+                        pieces,
+                    });
+                }
+            }
+            Lines::Mean { times, clock, half } => {
+                for &t in times {
+                    let pieces = analemma::mean_time_line(
+                        &dial,
+                        &design.place,
+                        *clock,
+                        *half,
+                        design.year,
+                        t,
+                        reach,
+                    )
+                    .iter()
+                    .flat_map(|p| face.clip_polyline(p))
+                    .collect();
+                    mean_out.push(MeanMark {
                         time: t,
                         label: hour_label(t),
                         pieces,
@@ -104,5 +137,6 @@ pub fn lay_out(design: &Design) -> Layout {
         face,
         hours: hours_out,
         curves: curves_out,
+        mean: mean_out,
     }
 }

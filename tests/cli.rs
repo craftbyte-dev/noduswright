@@ -245,3 +245,16 @@ fn svg_refuses_odd_units() {
         "noduswright: --units: \"furlong\" is not mm, cm, in or none\n"
     );
 }
+
+#[test]
+fn layout_lists_mean_time_lines() {
+    let r = run(&["layout", "tests/testdata/garden.toml"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    assert!(
+        r.out.contains(
+            "\nmean time lines\n12      366 days\n13      2 pieces, 348 days\n12      183 days\n"
+        ),
+        "{}",
+        r.out
+    );
+}

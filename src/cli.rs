@@ -349,6 +349,19 @@ fn layout(a: &LayoutArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
             }
         }
     }
+    if !plan.mean.is_empty() {
+        writeln!(out)?;
+        writeln!(out, "mean time lines")?;
+        for m in &plan.mean {
+            let points: usize = m.pieces.iter().map(Vec::len).sum();
+            let what = match m.pieces.len() {
+                0 => "not on the face".to_string(),
+                1 => format!("{points} days"),
+                n => format!("{n} pieces, {points} days"),
+            };
+            writeln!(out, "{:<6}  {what}", m.label)?;
+        }
+    }
     if !plan.curves.is_empty() {
         writeln!(out)?;
         writeln!(out, "declination lines")?;

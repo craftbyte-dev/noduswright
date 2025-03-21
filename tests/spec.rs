@@ -1,6 +1,7 @@
 mod common;
 
 use common::close;
+use noduswright::analemma::{Clock, Half};
 use noduswright::face::Face;
 use noduswright::geom::Vec2;
 use noduswright::spec::{Design, Extent, Lines, SpecError};
@@ -190,7 +191,7 @@ fn bad_values_name_their_field() {
             "to = \"18:00\"",
             "to = \"05:00\"",
             "lines[0].to",
-            "must be later than from",
+            "must not be before from",
         ),
         (
             "every = 30",
@@ -311,4 +312,48 @@ fn a_missing_face_is_a_square_round_the_foot() {
     let (lo, hi) = d.face.bounds();
     assert_eq!(lo, Vec2::new(-300.0, -220.0));
     assert_eq!(hi, Vec2::new(900.0, 980.0));
+}
+
+#[test]
+fn mean_time_lines() {
+    let text = format!(
+        "{PORCH}\n[[lines]]\nkind = \"mean\"\nfrom = \"10:00\"\nto = \"14:00\"\nclock = \"local\"\nhalf = \"falling\"\n"
+    );
+    let d = Design::parse(&text).unwrap();
+    match &d.lines[2] {
+        Lines::Mean { times, clock, half } => {
+            assert_eq!(times, &[10.0, 11.0, 12.0, 13.0, 14.0]);
+            assert_eq!(*clock, Clock::Local);
+            assert_eq!(*half, Half::Falling);
+        }
+        other => panic!("{other:?}"),
+    }
+    let plain = format!("{PORCH}\n[[lines]]\nkind = \"mean\"\nfrom = \"12:00\"\nto = \"12:00\"\n");
+    match &Design::parse(&plain).unwrap().lines[2] {
+        Lines::Mean { times, clock, half } => {
+            assert_eq!(times, &[12.0]);
+            assert_eq!((*clock, *half), (Clock::Zone, Half::Both));
+        }
+        other => panic!("{other:?}"),
+    }
+    for (bad, f, m) in [
+        (
+            "clock = \"solar\"",
+            "lines[2].clock",
+            "\"solar\" is not zone or local",
+        ),
+        (
+            "half = \"winter\"",
+            "lines[2].half",
+            "\"winter\" is not both, rising or falling",
+        ),
+        (
+            "every = 500.0",
+            "lines[2].every",
+            "500 minutes is outside 1 to 240",
+        ),
+    ] {
+        let text = format!("{PORCH}\n[[lines]]\nkind = \"mean\"\n{bad}\n");
+        assert_eq!(field_error(&text), (f.to_string(), m.to_string()), "{bad}");
+    }
 }

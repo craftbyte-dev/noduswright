@@ -1,0 +1,37 @@
+name = "Garden noon mark"
+
+[place]
+latitude = 51.4769
+longitude = -2.5833
+zone = 0
+
+[plane]
+tilt = 0
+
+[gnomon]
+foot = [200, 100]
+height = 80
+
+[face]
+shape = "rectangle"
+width = 400
+height = 400
+
+[[lines]]
+kind = "hours"
+from = "11:00"
+to = "13:00"
+
+[[lines]]
+kind = "mean"
+from = "12:00"
+to = "13:00"
+clock = "zone"
+
+[[lines]]
+kind = "mean"
+from = "12:00"
+to = "12:00"
+every = 60
+clock = "local"
+half = "rising"
