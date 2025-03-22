@@ -8,6 +8,7 @@ pub mod analemma;
 pub mod angle;
 pub mod cli;
 pub mod coord;
+pub mod counted;
 pub mod curves;
 pub mod dial;
 pub mod face;
