@@ -1,6 +1,7 @@
 //! Every line of a dial, worked out and cut to its face.
 
 use crate::analemma;
+use crate::counted::{self, Count};
 use crate::curves::{self, Polyline};
 use crate::face::Face;
 use crate::geom::Vec2;
@@ -28,6 +29,14 @@ pub struct Curve {
     pub pieces: Vec<Polyline>,
 }
 
+/// A line of hours counted from the horizon.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CountedMark {
+    pub count: Count,
+    pub hour: u32,
+    pub pieces: Vec<Polyline>,
+}
+
 /// A mean time line for one clock time.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MeanMark {
@@ -49,6 +58,7 @@ pub struct Layout {
     pub hours: Vec<HourMark>,
     pub curves: Vec<Curve>,
     pub mean: Vec<MeanMark>,
+    pub counted: Vec<CountedMark>,
 }
 
 /// Degrees of hour angle between samples of a declination line.
@@ -75,6 +85,7 @@ pub fn lay_out(design: &Design) -> Layout {
     let mut hours_out = Vec::new();
     let mut curves_out = Vec::new();
     let mut mean_out = Vec::new();
+    let mut counted_out = Vec::new();
     for set in &design.lines {
         match set {
             Lines::Hours { times, extent } => {
@@ -90,6 +101,20 @@ pub fn lay_out(design: &Design) -> Layout {
                     hours_out.push(HourMark {
                         time: t,
                         label: hour_label(t),
+                        pieces,
+                    });
+                }
+            }
+            Lines::Counted { count, hours } => {
+                for &hour in hours {
+                    let pieces =
+                        counted::counted_line(&dial, *count, hour as f64, -eps, eps, reach)
+                            .iter()
+                            .flat_map(|p| face.clip_polyline(p))
+                            .collect();
+                    counted_out.push(CountedMark {
+                        count: *count,
+                        hour,
                         pieces,
                     });
                 }
@@ -138,5 +163,6 @@ pub fn lay_out(design: &Design) -> Layout {
         hours: hours_out,
         curves: curves_out,
         mean: mean_out,
+        counted: counted_out,
     }
 }

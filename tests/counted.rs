@@ -33,6 +33,7 @@ fn bow(line: &Polyline) -> f64 {
 fn names() {
     assert_eq!(Count::Italian.name(), "italian");
     assert_eq!(Count::Babylonian.name(), "babylonian");
+    assert_eq!(Count::Temporary.name(), "temporary");
 }
 
 #[test]
@@ -131,5 +132,47 @@ fn babylonian_and_italian_hours_cross_on_the_noon_line_at_the_equinox() {
             0.0,
             1e-6,
         );
+    }
+}
+
+#[test]
+fn temporary_hours_split_the_daylight() {
+    // at the equinox they are ordinary hours from six in the morning
+    for k in 0..=12 {
+        close(
+            "equinox",
+            counted::hour_angle(Count::Temporary, 52.0, 0.0, k as f64).unwrap(),
+            -90.0 + 15.0 * k as f64,
+            1e-9,
+        );
+    }
+    // the sixth always ends at noon
+    for dec in [-23.0, -10.0, 15.0, 23.0] {
+        close(
+            "sixth",
+            counted::hour_angle(Count::Temporary, 52.0, dec, 6.0).unwrap(),
+            0.0,
+            1e-9,
+        );
+    }
+    // summer hours are long: the first ends more than an hour after sunrise
+    let set = noduswright::sky::geometric_sunset(52.0, 23.0).unwrap();
+    let first = counted::hour_angle(Count::Temporary, 52.0, 23.0, 1.0).unwrap();
+    assert!(first + set > 15.0);
+}
+
+#[test]
+fn temporary_hour_lines_are_nearly_straight() {
+    let d = dial(52.0, Plane::vertical(180.0));
+    let line = &counted::counted_line(&d, Count::Temporary, 3.0, -EPS, EPS, 2000.0)[0];
+    let len = line[0].dist(line[line.len() - 1]);
+    let b = bow(line);
+    // not straight, but within a few hundredths of the length
+    assert!(b > 1e-3, "bow {b}");
+    assert!(b < 0.02 * len, "bow {b} on a line {len} long");
+    // and the sixth lies along the noon line
+    let noon = &counted::counted_line(&d, Count::Temporary, 6.0, -EPS, EPS, 2000.0)[0];
+    for p in noon {
+        close("on the noon line", p.x, 0.0, 1e-6);
     }
 }

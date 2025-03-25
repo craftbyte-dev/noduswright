@@ -1,0 +1,36 @@
+name = "Italian hours on a south wall"
+
+[place]
+latitude = 45.44
+longitude = 12.33
+zone = 1
+
+[plane]
+facing = 180
+tilt = 90
+
+[gnomon]
+foot = [500, 700]
+height = 150
+
+[face]
+shape = "rectangle"
+width = 1000
+height = 800
+
+[[lines]]
+kind = "italian"
+from = 15
+to = 23
+
+[[lines]]
+kind = "babylonian"
+
+[[lines]]
+kind = "temporary"
+from = 3
+to = 9
+
+[[lines]]
+kind = "declinations"
+set = "solstices"

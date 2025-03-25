@@ -43,6 +43,7 @@ use serde::Deserialize;
 
 use crate::analemma::{Clock, Half};
 use crate::coord;
+use crate::counted::Count;
 use crate::curves::{self, Named};
 use crate::dial::{Dial, Gnomon};
 use crate::face::Face;
@@ -151,6 +152,18 @@ enum RawLines {
         clock: Option<String>,
         half: Option<String>,
     },
+    Italian {
+        from: Option<u32>,
+        to: Option<u32>,
+    },
+    Babylonian {
+        from: Option<u32>,
+        to: Option<u32>,
+    },
+    Temporary {
+        from: Option<u32>,
+        to: Option<u32>,
+    },
     Declinations {
         set: Option<String>,
         values: Option<Vec<f64>>,
@@ -174,6 +187,8 @@ pub enum Lines {
     Hours { times: Vec<f64>, extent: Extent },
     /// Declination lines.
     Declinations(Vec<Named>),
+    /// Hours counted from the horizon, by number.
+    Counted { count: Count, hours: Vec<u32> },
     /// Hour lines of mean time, at these clock times.
     Mean {
         times: Vec<f64>,
@@ -335,6 +350,13 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
                 };
                 Lines::Mean { times, clock, half }
             }
+            RawLines::Italian { from, to } => counted(k, Count::Italian, from, to, (13, 23), 24)?,
+            RawLines::Babylonian { from, to } => {
+                counted(k, Count::Babylonian, from, to, (1, 11), 24)?
+            }
+            RawLines::Temporary { from, to } => {
+                counted(k, Count::Temporary, from, to, (1, 11), 12)?
+            }
             RawLines::Declinations { set, values, dates } => {
                 let mut named = match set.as_deref() {
                     None => Vec::new(),
@@ -411,4 +433,31 @@ fn read_times(
         ));
     }
     Ok(crate::hours::times(from, to, every))
+}
+
+/// Reads a set of counted hours, which run from `from` to `to` inclusive
+/// and cannot pass `most`.
+fn counted(
+    k: usize,
+    count: Count,
+    from: Option<u32>,
+    to: Option<u32>,
+    default: (u32, u32),
+    most: u32,
+) -> Result<Lines, SpecError> {
+    let from = from.unwrap_or(default.0);
+    let to = to.unwrap_or(default.1);
+    if to > most {
+        return Err(field(
+            format!("lines[{k}].to"),
+            format!("{} hours run to {most} at most", count.name()),
+        ));
+    }
+    if to < from {
+        return Err(field(format!("lines[{k}].to"), "must not be before from"));
+    }
+    Ok(Lines::Counted {
+        count,
+        hours: (from..=to).collect(),
+    })
 }

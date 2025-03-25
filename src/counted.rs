@@ -7,6 +7,10 @@
 //! crossed. For a nodus over a plane these lines come out straight, which
 //! is a good check on any drawing of them.
 //!
+//! Temporary hours split the daylight into twelve equal parts whatever its
+//! length. Their lines are not quite straight, but so nearly that the old
+//! dial makers drew them with a rule.
+//!
 //! The horizon is the geometric one, with no allowance for refraction, as
 //! it was on the old dials.
 
@@ -22,6 +26,10 @@ pub enum Count {
     Italian,
     /// Hours since sunrise.
     Babylonian,
+    /// Twelfths of the daylight, long in summer and short in winter: the
+    /// temporary or unequal hours of the ancient and the church dials. The
+    /// sixth ends at noon and the twelfth at sunset.
+    Temporary,
 }
 
 impl Count {
@@ -29,12 +37,14 @@ impl Count {
         match self {
             Count::Italian => "italian",
             Count::Babylonian => "babylonian",
+            Count::Temporary => "temporary",
         }
     }
 }
 
 /// The hour angle at which `hours` have passed since sunset or sunrise for
-/// a declination, or `None` when the sun neither rises nor sets that day.
+/// a declination, or for temporary hours the end of the hour numbered
+/// `hours`. `None` when the sun neither rises nor sets that day.
 pub fn hour_angle(count: Count, latitude: f64, declination: f64, hours: f64) -> Option<f64> {
     let set = sky::geometric_sunset(latitude, declination)?;
     if set >= 180.0 {
@@ -44,6 +54,7 @@ pub fn hour_angle(count: Count, latitude: f64, declination: f64, hours: f64) -> 
         // sunset was at +set the day before
         Count::Italian => set + 15.0 * hours - 360.0,
         Count::Babylonian => -set + 15.0 * hours,
+        Count::Temporary => -set + hours * set / 6.0,
     };
     Some(angle::signed(h))
 }

@@ -258,3 +258,18 @@ fn layout_lists_mean_time_lines() {
         r.out
     );
 }
+
+#[test]
+fn layout_lists_counted_hours() {
+    let r = run(&["layout", "tests/testdata/italian.toml"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    assert!(
+        r.out.contains("\nitalian hours\n15      178 points\n"),
+        "{}",
+        r.out
+    );
+    assert!(r.out.contains("\nbabylonian hours\n1       79 points\n"));
+    assert!(r
+        .out
+        .contains("11      not on the face\n\ntemporary hours\n3       156 points\n"));
+}

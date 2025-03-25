@@ -349,6 +349,21 @@ fn layout(a: &LayoutArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
             }
         }
     }
+    let mut last = None;
+    for c in &plan.counted {
+        if last != Some(c.count) {
+            writeln!(out)?;
+            writeln!(out, "{} hours", c.count.name())?;
+            last = Some(c.count);
+        }
+        let points: usize = c.pieces.iter().map(Vec::len).sum();
+        let what = match c.pieces.len() {
+            0 => "not on the face".to_string(),
+            1 => format!("{points} points"),
+            n => format!("{n} pieces, {points} points"),
+        };
+        writeln!(out, "{:<6}  {what}", c.hour)?;
+    }
     if !plan.mean.is_empty() {
         writeln!(out)?;
         writeln!(out, "mean time lines")?;

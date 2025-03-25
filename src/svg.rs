@@ -120,6 +120,31 @@ pub fn render(plan: &Layout, opt: &Options) -> String {
 
     let _ = writeln!(
         s,
+        r#"<g class="counted" fill="none" stroke="black" stroke-width="{thin}" stroke-dasharray="{thin} {dot}">"#,
+        dot = num(size / 200.0)
+    );
+    for mark in &plan.counted {
+        for piece in &mark.pieces {
+            let pts: Vec<String> = piece
+                .iter()
+                .map(|p| {
+                    let (x, y) = at(*p);
+                    format!("{x},{y}")
+                })
+                .collect();
+            let _ = writeln!(
+                s,
+                r#"<polyline data-count="{}" data-hour="{}" points="{}"/>"#,
+                mark.count.name(),
+                mark.hour,
+                pts.join(" ")
+            );
+        }
+    }
+    let _ = writeln!(s, "</g>");
+
+    let _ = writeln!(
+        s,
         r#"<g class="mean" fill="none" stroke="black" stroke-width="{thin}" stroke-dasharray="{dash}">"#,
         dash = num(size / 100.0)
     );

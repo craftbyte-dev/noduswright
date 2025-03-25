@@ -119,3 +119,12 @@ fn mean_time_lines_are_dashed() {
     assert_eq!(s.matches("<polyline data-clock=").count(), 4);
     assert_eq!(s.matches("<polyline data-clock=\"13\"").count(), 2);
 }
+
+#[test]
+fn counted_hours_are_dotted() {
+    let s = drawing(include_str!("testdata/italian.toml"), &Options::default());
+    assert_eq!(s.matches("<polyline data-count=\"italian\"").count(), 9);
+    assert_eq!(s.matches("<polyline data-count=\"babylonian\"").count(), 10);
+    assert_eq!(s.matches("<polyline data-count=\"temporary\"").count(), 7);
+    assert!(s.contains(r#"<polyline data-count="italian" data-hour="23" points=""#));
+}

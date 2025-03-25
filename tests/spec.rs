@@ -357,3 +357,37 @@ fn mean_time_lines() {
         assert_eq!(field_error(&text), (f.to_string(), m.to_string()), "{bad}");
     }
 }
+
+#[test]
+fn counted_hours() {
+    use noduswright::counted::Count;
+    let parse = |extra: &str| Design::parse(&format!("{PORCH}\n[[lines]]\n{extra}\n"));
+    let d = parse("kind = \"italian\"").unwrap();
+    assert_eq!(
+        d.lines[2],
+        Lines::Counted {
+            count: Count::Italian,
+            hours: (13..=23).collect()
+        }
+    );
+    let d = parse("kind = \"babylonian\"\nfrom = 2\nto = 4").unwrap();
+    assert_eq!(
+        d.lines[2],
+        Lines::Counted {
+            count: Count::Babylonian,
+            hours: vec![2, 3, 4]
+        }
+    );
+    let d = parse("kind = \"temporary\"").unwrap();
+    assert!(
+        matches!(&d.lines[2], Lines::Counted { count: Count::Temporary, hours } if hours.len() == 11)
+    );
+    let e = parse("kind = \"temporary\"\nto = 13").unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "lines[2].to: temporary hours run to 12 at most"
+    );
+    let e = parse("kind = \"italian\"\nfrom = 20\nto = 18").unwrap_err();
+    assert_eq!(e.to_string(), "lines[2].to: must not be before from");
+    assert!(parse("kind = \"italian\"\nfrom = -1").is_err());
+}

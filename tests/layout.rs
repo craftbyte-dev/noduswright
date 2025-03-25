@@ -203,3 +203,33 @@ fn clock_noon_lies_west_of_the_sun_in_bristol() {
     let local = &plan.mean[2].pieces[0];
     assert!(local.iter().any(|p| p.x > apparent_noon_x));
 }
+
+const ITALIAN: &str = include_str!("testdata/italian.toml");
+
+#[test]
+fn italian_hours_mirror_babylonian_on_a_south_wall() {
+    use noduswright::counted::Count;
+    let plan = layout::lay_out(&Design::parse(ITALIAN).unwrap());
+    let find = |count: Count, hour: u32| {
+        plan.counted
+            .iter()
+            .find(|c| c.count == count && c.hour == hour)
+            .unwrap()
+    };
+    for i in 15..=23 {
+        let it = &find(Count::Italian, i).pieces[0];
+        let ba = &find(Count::Babylonian, 24 - i).pieces[0];
+        assert_eq!(it.len(), ba.len(), "italian {i}");
+        // the two run in step through the declinations, mirrored about the
+        // noon line under the foot
+        for (p, q) in it.iter().zip(ba) {
+            close("mirror x", p.x - 500.0, 500.0 - q.x, 1e-6);
+            close("same y", p.y, q.y, 1e-6);
+        }
+    }
+    assert!(find(Count::Babylonian, 11).pieces.is_empty());
+    // the sixth temporary hour is the noon line
+    for p in &find(Count::Temporary, 6).pieces[0] {
+        close("noon", p.x, 500.0, 1e-6);
+    }
+}
