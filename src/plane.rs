@@ -10,8 +10,6 @@
 //! level; `v` runs up the face. On a horizontal dial, where every direction
 //! is level, `u` is east and `v` north.
 
-use std::fmt;
-
 use crate::angle;
 use crate::geom::{Vec2, Vec3, EAST, NORTH, UP};
 use crate::sky;
@@ -27,22 +25,13 @@ pub struct Plane {
 }
 
 /// Why a plane is not usable.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum PlaneError {
+    #[error("facing {0} is not a bearing")]
     Facing(f64),
+    #[error("tilt {0} is outside 0 to 180")]
     Tilt(f64),
 }
-
-impl fmt::Display for PlaneError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            PlaneError::Facing(v) => write!(f, "facing {v} is not a bearing"),
-            PlaneError::Tilt(v) => write!(f, "tilt {v} is outside 0 to 180"),
-        }
-    }
-}
-
-impl std::error::Error for PlaneError {}
 
 /// Planes this close to level, in degrees, are treated as level.
 const LEVEL: f64 = 1e-9;

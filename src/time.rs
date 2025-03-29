@@ -6,35 +6,19 @@
 use std::fmt;
 
 /// Why a date or time could not be read.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum TimeError {
+    #[error("{0:?} is not a date like 2025-06-21")]
     BadDate(String),
+    #[error("{year:04}-{month:02}-{day:02} is not a day of the calendar")]
     NoSuchDay { year: i32, month: u32, day: u32 },
+    #[error("{0} is before the Gregorian calendar")]
     BeforeGregorian(i32),
+    #[error("{0:?} is not a time like 14:30")]
     BadTime(String),
+    #[error("{0:?} is not an offset like +01:00")]
     BadOffset(String),
 }
-
-impl fmt::Display for TimeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            TimeError::BadDate(s) => write!(f, "{s:?} is not a date like 2025-06-21"),
-            TimeError::NoSuchDay { year, month, day } => {
-                write!(
-                    f,
-                    "{year:04}-{month:02}-{day:02} is not a day of the calendar"
-                )
-            }
-            TimeError::BeforeGregorian(y) => {
-                write!(f, "{y} is before the Gregorian calendar")
-            }
-            TimeError::BadTime(s) => write!(f, "{s:?} is not a time like 14:30"),
-            TimeError::BadOffset(s) => write!(f, "{s:?} is not an offset like +01:00"),
-        }
-    }
-}
-
-impl std::error::Error for TimeError {}
 
 /// A day of the Gregorian calendar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

@@ -9,8 +9,6 @@
 //!   clocks show. The longitude correction is the difference between the
 //!   place's meridian and the zone's, four minutes to the degree.
 
-use std::fmt;
-
 use crate::angle;
 use crate::sky;
 use crate::sun::{self, Sun};
@@ -28,26 +26,15 @@ pub struct Place {
 }
 
 /// Why a place is not usable.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum PlaceError {
+    #[error("latitude {0} is outside plus or minus 90")]
     Latitude(f64),
+    #[error("longitude {0} is outside plus or minus 180")]
     Longitude(f64),
+    #[error("zone {0} hours is not a time zone")]
     Zone(f64),
 }
-
-impl fmt::Display for PlaceError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            PlaceError::Latitude(v) => write!(f, "latitude {v} is outside plus or minus 90"),
-            PlaceError::Longitude(v) => {
-                write!(f, "longitude {v} is outside plus or minus 180")
-            }
-            PlaceError::Zone(v) => write!(f, "zone {v} hours is not a time zone"),
-        }
-    }
-}
-
-impl std::error::Error for PlaceError {}
 
 impl Place {
     pub fn new(latitude: f64, longitude: f64, zone: f64) -> Result<Place, PlaceError> {

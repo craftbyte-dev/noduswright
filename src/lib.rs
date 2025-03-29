@@ -11,6 +11,7 @@ pub mod coord;
 pub mod counted;
 pub mod curves;
 pub mod dial;
+pub mod error;
 pub mod face;
 pub mod geom;
 pub mod hours;

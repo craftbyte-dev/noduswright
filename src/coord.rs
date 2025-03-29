@@ -10,55 +10,31 @@
 //! A hemisphere letter and a minus sign are not allowed together, since one
 //! of them would have to be ignored.
 
-use std::fmt;
-
 /// Why an angle could not be read.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum ParseError {
+    #[error("no angle given")]
     Empty,
+    #[error("{0:?} is not a number")]
     BadNumber(String),
+    #[error("{0:?} has more than degrees, minutes and seconds")]
     TooManyParts(String),
+    #[error("{0} minutes is 60 or more")]
     MinutesOutOfRange(f64),
+    #[error("{0} seconds is 60 or more")]
     SecondsOutOfRange(f64),
+    #[error("only the last part of {0:?} may have a fraction")]
     FractionNotLast(String),
+    #[error("{letter} is not one of {expected}")]
     WrongHemisphere {
         letter: char,
         expected: &'static str,
     },
+    #[error("{0:?} has both a sign and a hemisphere letter")]
     SignAndLetter(String),
-    OutOfRange {
-        value: f64,
-        limit: f64,
-    },
+    #[error("{value} is outside plus or minus {limit}")]
+    OutOfRange { value: f64, limit: f64 },
 }
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ParseError::Empty => write!(f, "no angle given"),
-            ParseError::BadNumber(s) => write!(f, "{s:?} is not a number"),
-            ParseError::TooManyParts(s) => {
-                write!(f, "{s:?} has more than degrees, minutes and seconds")
-            }
-            ParseError::MinutesOutOfRange(m) => write!(f, "{m} minutes is 60 or more"),
-            ParseError::SecondsOutOfRange(s) => write!(f, "{s} seconds is 60 or more"),
-            ParseError::FractionNotLast(s) => {
-                write!(f, "only the last part of {s:?} may have a fraction")
-            }
-            ParseError::WrongHemisphere { letter, expected } => {
-                write!(f, "{letter} is not one of {expected}")
-            }
-            ParseError::SignAndLetter(s) => {
-                write!(f, "{s:?} has both a sign and a hemisphere letter")
-            }
-            ParseError::OutOfRange { value, limit } => {
-                write!(f, "{value} is outside plus or minus {limit}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for ParseError {}
 
 /// Reads a latitude, north positive.
 pub fn parse_latitude(s: &str) -> Result<f64, ParseError> {

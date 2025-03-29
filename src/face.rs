@@ -5,8 +5,6 @@
 //! every place it crosses the outline and keeping the pieces whose middles
 //! are inside, which works for outlines that are not convex too.
 
-use std::fmt;
-
 use crate::curves::Polyline;
 use crate::geom::Vec2;
 use crate::hours::Segment;
@@ -28,26 +26,15 @@ pub enum Face {
 }
 
 /// Why an outline cannot be used.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum FaceError {
+    #[error("{0}")]
     Size(String),
+    #[error("a polygon needs at least 3 corners, not {0}")]
     TooFewCorners(usize),
+    #[error("the polygon encloses no area")]
     NoArea,
 }
-
-impl fmt::Display for FaceError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            FaceError::Size(m) => write!(f, "{m}"),
-            FaceError::TooFewCorners(n) => {
-                write!(f, "a polygon needs at least 3 corners, not {n}")
-            }
-            FaceError::NoArea => write!(f, "the polygon encloses no area"),
-        }
-    }
-}
-
-impl std::error::Error for FaceError {}
 
 const EPS: f64 = 1e-12;
 

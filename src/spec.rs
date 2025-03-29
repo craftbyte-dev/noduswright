@@ -54,27 +54,18 @@ use crate::sun;
 use crate::time::{self, Date};
 
 /// Why a spec could not be used.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum SpecError {
     /// The file could not be read.
+    #[error("{0}")]
     Io(String),
     /// The text is not TOML of the right shape.
+    #[error("{}", .0.trim_end())]
     Toml(String),
     /// A value is the right shape but cannot be used.
+    #[error("{field}: {message}")]
     Field { field: String, message: String },
 }
-
-impl fmt::Display for SpecError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            SpecError::Io(m) => write!(f, "{m}"),
-            SpecError::Toml(m) => write!(f, "{}", m.trim_end()),
-            SpecError::Field { field, message } => write!(f, "{field}: {message}"),
-        }
-    }
-}
-
-impl std::error::Error for SpecError {}
 
 fn field(field: impl Into<String>, message: impl fmt::Display) -> SpecError {
     SpecError::Field {

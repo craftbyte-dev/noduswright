@@ -3,7 +3,6 @@
 //! [`run`] takes the arguments and two writers, so the tests drive it
 //! exactly as the binary does and read what it prints.
 
-use std::error::Error;
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::PathBuf;
@@ -12,6 +11,7 @@ use clap::{Args, Parser, Subcommand};
 
 use crate::angle;
 use crate::coord;
+use crate::error::{Error, Result};
 use crate::geom::Vec2;
 use crate::layout;
 use crate::place::Place;
@@ -83,10 +83,10 @@ struct Site {
 }
 
 impl Site {
-    fn place(&self) -> Result<Place, Box<dyn Error>> {
-        let lat = coord::parse_latitude(&self.lat).map_err(|e| format!("--lat: {e}"))?;
-        let lon = coord::parse_longitude(&self.lon).map_err(|e| format!("--lon: {e}"))?;
-        let zone = time::parse_offset(&self.zone).map_err(|e| format!("--zone: {e}"))?;
+    fn place(&self) -> Result<Place> {
+        let lat = coord::parse_latitude(&self.lat).map_err(|e| Error::option("--lat", e))?;
+        let lon = coord::parse_longitude(&self.lon).map_err(|e| Error::option("--lon", e))?;
+        let zone = time::parse_offset(&self.zone).map_err(|e| Error::option("--zone", e))?;
         Ok(Place::new(lat, lon, zone)?)
     }
 }
@@ -156,11 +156,14 @@ where
     }
 }
 
-fn sun(a: &SunArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+fn sun(a: &SunArgs, out: &mut dyn Write) -> Result<()> {
     let place = a.site.place()?;
     let date = Date::parse(&a.date)?;
     if a.every == 0 || a.every > 720 {
-        return Err("--every must be between 1 and 720 minutes".into());
+        return Err(Error::option(
+            "--every",
+            "must be between 1 and 720 minutes",
+        ));
     }
     let noon_sun = place.sun(date, place.noon(date));
     writeln!(
@@ -218,8 +221,8 @@ fn sun(a: &SunArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn plane(a: &PlaneArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
-    let lat = coord::parse_latitude(&a.lat).map_err(|e| format!("--lat: {e}"))?;
+fn plane(a: &PlaneArgs, out: &mut dyn Write) -> Result<()> {
+    let lat = coord::parse_latitude(&a.lat).map_err(|e| Error::option("--lat", e))?;
     let plane = Plane::new(a.facing, a.tilt)?;
     let pol = plane.polar(lat);
     writeln!(
@@ -306,7 +309,7 @@ fn point(p: Vec2) -> String {
     format!("({:.1}, {:.1})", z(p.x), z(p.y))
 }
 
-fn layout(a: &LayoutArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+fn layout(a: &LayoutArgs, out: &mut dyn Write) -> Result<()> {
     let design = Design::load(&a.spec)?;
     let dial = design.dial();
     let plan = layout::lay_out(&design);
@@ -398,11 +401,16 @@ fn layout(a: &LayoutArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn svg(a: &SvgArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+fn svg(a: &SvgArgs, out: &mut dyn Write) -> Result<()> {
     let units = match a.units.as_str() {
         "mm" | "cm" | "in" => a.units.clone(),
         "none" => String::new(),
-        other => return Err(format!("--units: {other:?} is not mm, cm, in or none").into()),
+        other => {
+            return Err(Error::option(
+                "--units",
+                format!("{other:?} is not mm, cm, in or none"),
+            ))
+        }
     };
     let design = Design::load(&a.spec)?;
     let plan = layout::lay_out(&design);
@@ -415,7 +423,7 @@ fn svg(a: &SvgArgs, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
         },
     );
     match &a.output {
-        Some(path) => std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?,
+        Some(path) => std::fs::write(path, text).map_err(|e| Error::file(path, e))?,
         None => out.write_all(text.as_bytes())?,
     }
     Ok(())
