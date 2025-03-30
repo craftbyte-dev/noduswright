@@ -391,3 +391,33 @@ fn counted_hours() {
     assert_eq!(e.to_string(), "lines[2].to: must not be before from");
     assert!(parse("kind = \"italian\"\nfrom = -1").is_err());
 }
+
+#[test]
+fn numerals() {
+    use noduswright::numerals::{Numerals, Style};
+    assert_eq!(Design::parse(PORCH).unwrap().numerals, Numerals::default());
+    let text = format!(
+        "{PORCH}\n[numerals]\nstyle = \"roman\"\nclock = 12\nfour = \"IV\"\nbetween = true\n"
+    );
+    assert_eq!(
+        Design::parse(&text).unwrap().numerals,
+        Numerals {
+            style: Style::Roman,
+            twelve: true,
+            subtractive_four: true,
+            between: true
+        }
+    );
+    for (bad, f, m) in [
+        (
+            "style = \"greek\"",
+            "numerals.style",
+            "\"greek\" is not arabic or roman",
+        ),
+        ("clock = 10", "numerals.clock", "10 is not 12 or 24"),
+        ("four = \"4\"", "numerals.four", "\"4\" is not IIII or IV"),
+    ] {
+        let text = format!("{PORCH}\n[numerals]\n{bad}\n");
+        assert_eq!(field_error(&text), (f.to_string(), m.to_string()), "{bad}");
+    }
+}

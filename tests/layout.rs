@@ -233,3 +233,13 @@ fn italian_hours_mirror_babylonian_on_a_south_wall() {
         close("noon", p.x, 500.0, 1e-6);
     }
 }
+
+#[test]
+fn numerals_are_carried_on_the_marks() {
+    let text = format!("{PORCH}\n[numerals]\nstyle = \"roman\"\n");
+    let plan = layout::lay_out(&Design::parse(&text).unwrap());
+    let figures: Vec<Option<&str>> = plan.hours.iter().map(|h| h.numeral.as_deref()).collect();
+    assert_eq!(figures[0], Some("VI"));
+    assert_eq!(figures[7], Some("XIII"));
+    assert_eq!(plan.hours[7].label, "13");
+}

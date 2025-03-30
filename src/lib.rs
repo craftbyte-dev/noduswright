@@ -16,6 +16,7 @@ pub mod face;
 pub mod geom;
 pub mod hours;
 pub mod layout;
+pub mod numerals;
 pub mod place;
 pub mod plane;
 pub mod sky;

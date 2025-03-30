@@ -190,7 +190,7 @@ pub fn render(plan: &Layout, opt: &Options) -> String {
             r#"<g class="numbers" font-family="serif" font-size="{font}" text-anchor="middle" dominant-baseline="middle">"#
         );
         for mark in &plan.hours {
-            let Some(seg) = mark.pieces.first() else {
+            let (Some(seg), Some(numeral)) = (mark.pieces.first(), &mark.numeral) else {
                 continue;
             };
             // write the number just inside the end further from the foot
@@ -206,7 +206,7 @@ pub fn render(plan: &Layout, opt: &Options) -> String {
             let back = (size / 25.0).min(len / 2.0);
             let p = far + (near - far) * (back / len);
             let (x, y) = at(p);
-            let _ = writeln!(s, r#"<text x="{x}" y="{y}">{}</text>"#, escape(&mark.label));
+            let _ = writeln!(s, r#"<text x="{x}" y="{y}">{}</text>"#, escape(numeral));
         }
         let _ = writeln!(s, "</g>");
     }

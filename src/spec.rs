@@ -22,6 +22,10 @@
 //! width = 600
 //! height = 450
 //!
+//! [numerals]
+//! style = "roman"   # or arabic
+//! clock = 12        # or 24
+//!
 //! [[lines]]
 //! kind = "hours"
 //! from = "06:00"
@@ -48,6 +52,7 @@ use crate::curves::{self, Named};
 use crate::dial::{Dial, Gnomon};
 use crate::face::Face;
 use crate::geom::Vec2;
+use crate::numerals::{Numerals, Style};
 use crate::place::Place;
 use crate::plane::Plane;
 use crate::sun;
@@ -91,8 +96,18 @@ struct RawSpec {
     plane: RawPlane,
     gnomon: RawGnomon,
     face: Option<RawFace>,
+    numerals: Option<RawNumerals>,
     #[serde(default)]
     lines: Vec<RawLines>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawNumerals {
+    style: Option<String>,
+    clock: Option<u32>,
+    four: Option<String>,
+    between: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -197,6 +212,7 @@ pub struct Design {
     pub plane: Plane,
     pub gnomon: Gnomon,
     pub face: Face,
+    pub numerals: Numerals,
     pub lines: Vec<Lines>,
 }
 
@@ -286,6 +302,10 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
         }
     };
     face.check().map_err(|e| field("face", e))?;
+    let numerals = match raw.numerals {
+        None => Numerals::default(),
+        Some(n) => read_numerals(n)?,
+    };
     let obliquity = sun::obliquity_in(year);
     let mut lines = Vec::new();
     for (k, l) in raw.lines.into_iter().enumerate() {
@@ -394,6 +414,7 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
         plane,
         gnomon,
         face,
+        numerals,
         lines,
     })
 }
@@ -450,5 +471,39 @@ fn counted(
     Ok(Lines::Counted {
         count,
         hours: (from..=to).collect(),
+    })
+}
+
+fn read_numerals(n: RawNumerals) -> Result<Numerals, SpecError> {
+    let style = match n.style.as_deref() {
+        None | Some("arabic") => Style::Arabic,
+        Some("roman") => Style::Roman,
+        Some(other) => {
+            return Err(field(
+                "numerals.style",
+                format!("{other:?} is not arabic or roman"),
+            ))
+        }
+    };
+    let twelve = match n.clock {
+        None | Some(24) => false,
+        Some(12) => true,
+        Some(other) => return Err(field("numerals.clock", format!("{other} is not 12 or 24"))),
+    };
+    let subtractive_four = match n.four.as_deref() {
+        None | Some("IIII") => false,
+        Some("IV") => true,
+        Some(other) => {
+            return Err(field(
+                "numerals.four",
+                format!("{other:?} is not IIII or IV"),
+            ))
+        }
+    };
+    Ok(Numerals {
+        style,
+        twelve,
+        subtractive_four,
+        between: n.between.unwrap_or(false),
     })
 }

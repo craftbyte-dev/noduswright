@@ -128,3 +128,21 @@ fn counted_hours_are_dotted() {
     assert_eq!(s.matches("<polyline data-count=\"temporary\"").count(), 7);
     assert!(s.contains(r#"<polyline data-count="italian" data-hour="23" points=""#));
 }
+
+#[test]
+fn roman_numerals_on_the_drawing() {
+    let text = format!("{PORCH}\n[numerals]\nstyle = \"roman\"\nclock = 12\n");
+    let s = drawing(&text, &Options::default());
+    for figure in ["IX", "X", "XI", "XII", "I", "II", "III", "IIII", "V"] {
+        assert!(s.contains(&format!(">{figure}</text>")), "{figure}");
+    }
+    // the lines keep their clock times
+    assert!(s.contains(r#"<line data-hour="16""#));
+    // half hours are drawn but not numbered
+    let half = PORCH.replace("to = \"18:00\"", "to = \"18:00\"\nevery = 30");
+    let s = drawing(&half, &Options::default());
+    // 08:30 to 17:30 reach the face, nine of them on the hour
+    assert_eq!(s.matches("<line ").count(), 19);
+    assert!(s.contains(r#"<line data-hour="08:30""#));
+    assert_eq!(s.matches("<text ").count(), 9);
+}
