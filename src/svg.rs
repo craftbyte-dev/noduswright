@@ -20,6 +20,8 @@ pub struct Options {
     pub margin: f64,
     /// Whether to write the hour numbers.
     pub labels: bool,
+    /// Whether to name the declination lines.
+    pub date_labels: bool,
 }
 
 impl Default for Options {
@@ -28,6 +30,7 @@ impl Default for Options {
             units: "mm".into(),
             margin: 10.0,
             labels: true,
+            date_labels: false,
         }
     }
 }
@@ -57,14 +60,62 @@ pub fn num(v: f64) -> String {
     s.to_string()
 }
 
+/// Face coordinates turned into drawing coordinates.
+struct Canvas {
+    lo: Vec2,
+    hi: Vec2,
+    margin: f64,
+}
+
+impl Canvas {
+    fn at(&self, p: Vec2) -> (String, String) {
+        (
+            num(p.x - self.lo.x + self.margin),
+            num(self.hi.y - p.y + self.margin),
+        )
+    }
+
+    fn points(&self, pts: &[Vec2]) -> String {
+        let mut out = String::new();
+        for (k, p) in pts.iter().enumerate() {
+            let (x, y) = self.at(*p);
+            if k > 0 {
+                out.push(' ');
+            }
+            let _ = write!(out, "{x},{y}");
+        }
+        out
+    }
+}
+
+/// Writes a group of polylines, each with its own attributes, leaving the
+/// group out altogether when it would be empty.
+fn polylines<'a, I>(s: &mut String, canvas: &Canvas, open: &str, lines: I)
+where
+    I: IntoIterator<Item = (String, &'a [Vec2])>,
+{
+    let mut body = String::new();
+    for (attrs, pts) in lines {
+        let _ = writeln!(
+            body,
+            r#"<polyline {attrs} points="{}"/>"#,
+            canvas.points(pts)
+        );
+    }
+    if !body.is_empty() {
+        let _ = writeln!(s, "{open}");
+        s.push_str(&body);
+        let _ = writeln!(s, "</g>");
+    }
+}
+
 /// Draws a layout.
 pub fn render(plan: &Layout, opt: &Options) -> String {
     let (lo, hi) = plan.face.bounds();
     let size = (hi.x - lo.x).max(hi.y - lo.y);
     let m = opt.margin;
     let (w, h) = (hi.x - lo.x + 2.0 * m, hi.y - lo.y + 2.0 * m);
-    // face coordinates to drawing coordinates
-    let at = |p: Vec2| (num(p.x - lo.x + m), num(hi.y - p.y + m));
+    let canvas = Canvas { lo, hi, margin: m };
     let thin = num(size / 600.0);
     let thick = num(size / 300.0);
     let font = num(size / 30.0);
@@ -80,115 +131,82 @@ pub fn render(plan: &Layout, opt: &Options) -> String {
         u = opt.units
     );
     let _ = writeln!(s, "<title>{}</title>", escape(&plan.name));
-    let ring: Vec<String> = plan
-        .face
-        .outline()
-        .iter()
-        .map(|p| {
-            let (x, y) = at(*p);
-            format!("{x},{y}")
-        })
-        .collect();
     let _ = writeln!(
         s,
         r#"<polygon class="face" points="{}" fill="none" stroke="black" stroke-width="{thick}"/>"#,
-        ring.join(" ")
+        canvas.points(&plan.face.outline())
     );
 
-    let _ = writeln!(
-        s,
-        r#"<g class="dates" fill="none" stroke="black" stroke-width="{thin}">"#
+    polylines(
+        &mut s,
+        &canvas,
+        &format!(r#"<g class="dates" fill="none" stroke="black" stroke-width="{thin}">"#),
+        plan.curves.iter().flat_map(|c| {
+            c.pieces.iter().map(|p| {
+                (
+                    format!(r#"data-label="{}""#, escape(&c.label)),
+                    p.as_slice(),
+                )
+            })
+        }),
     );
-    for c in &plan.curves {
-        for piece in &c.pieces {
-            let pts: Vec<String> = piece
-                .iter()
-                .map(|p| {
-                    let (x, y) = at(*p);
-                    format!("{x},{y}")
-                })
-                .collect();
-            let _ = writeln!(
-                s,
-                r#"<polyline data-label="{}" points="{}"/>"#,
-                escape(&c.label),
-                pts.join(" ")
-            );
-        }
-    }
-    let _ = writeln!(s, "</g>");
-
-    let _ = writeln!(
-        s,
-        r#"<g class="counted" fill="none" stroke="black" stroke-width="{thin}" stroke-dasharray="{thin} {dot}">"#,
-        dot = num(size / 200.0)
+    polylines(
+        &mut s,
+        &canvas,
+        &format!(
+            r#"<g class="counted" fill="none" stroke="black" stroke-width="{thin}" stroke-dasharray="{thin} {}">"#,
+            num(size / 200.0)
+        ),
+        plan.counted.iter().flat_map(|c| {
+            c.pieces.iter().map(|p| {
+                (
+                    format!(r#"data-count="{}" data-hour="{}""#, c.count.name(), c.hour),
+                    p.as_slice(),
+                )
+            })
+        }),
     );
-    for mark in &plan.counted {
-        for piece in &mark.pieces {
-            let pts: Vec<String> = piece
-                .iter()
-                .map(|p| {
-                    let (x, y) = at(*p);
-                    format!("{x},{y}")
-                })
-                .collect();
-            let _ = writeln!(
-                s,
-                r#"<polyline data-count="{}" data-hour="{}" points="{}"/>"#,
-                mark.count.name(),
-                mark.hour,
-                pts.join(" ")
-            );
-        }
-    }
-    let _ = writeln!(s, "</g>");
-
-    let _ = writeln!(
-        s,
-        r#"<g class="mean" fill="none" stroke="black" stroke-width="{thin}" stroke-dasharray="{dash}">"#,
-        dash = num(size / 100.0)
+    polylines(
+        &mut s,
+        &canvas,
+        &format!(
+            r#"<g class="mean" fill="none" stroke="black" stroke-width="{thin}" stroke-dasharray="{}">"#,
+            num(size / 100.0)
+        ),
+        plan.mean.iter().flat_map(|c| {
+            c.pieces.iter().map(|p| {
+                (
+                    format!(r#"data-clock="{}""#, escape(&c.label)),
+                    p.as_slice(),
+                )
+            })
+        }),
     );
-    for mark in &plan.mean {
-        for piece in &mark.pieces {
-            let pts: Vec<String> = piece
-                .iter()
-                .map(|p| {
-                    let (x, y) = at(*p);
-                    format!("{x},{y}")
-                })
-                .collect();
-            let _ = writeln!(
-                s,
-                r#"<polyline data-clock="{}" points="{}"/>"#,
-                escape(&mark.label),
-                pts.join(" ")
-            );
-        }
-    }
-    let _ = writeln!(s, "</g>");
 
-    let _ = writeln!(
-        s,
-        r#"<g class="hours" stroke="black" stroke-width="{thick}">"#
-    );
-    for mark in &plan.hours {
-        for seg in &mark.pieces {
-            let (x1, y1) = at(seg.a);
-            let (x2, y2) = at(seg.b);
-            let _ = writeln!(
-                s,
-                r#"<line data-hour="{}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}"/>"#,
-                escape(&mark.label)
-            );
-        }
-    }
-    let _ = writeln!(s, "</g>");
-
-    if opt.labels {
+    if plan.hours.iter().any(|h| !h.pieces.is_empty()) {
         let _ = writeln!(
             s,
-            r#"<g class="numbers" font-family="serif" font-size="{font}" text-anchor="middle" dominant-baseline="middle">"#
+            r#"<g class="hours" stroke="black" stroke-width="{thick}">"#
         );
+        for mark in &plan.hours {
+            for seg in &mark.pieces {
+                let (x1, y1) = canvas.at(seg.a);
+                let (x2, y2) = canvas.at(seg.b);
+                let _ = writeln!(
+                    s,
+                    r#"<line data-hour="{}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}"/>"#,
+                    escape(&mark.label)
+                );
+            }
+        }
+        let _ = writeln!(s, "</g>");
+    }
+
+    let text_group = format!(
+        r#"<g class="numbers" font-family="serif" font-size="{font}" text-anchor="middle" dominant-baseline="middle">"#
+    );
+    if opt.labels {
+        let mut body = String::new();
         for mark in &plan.hours {
             let (Some(seg), Some(numeral)) = (mark.pieces.first(), &mark.numeral) else {
                 continue;
@@ -204,21 +222,48 @@ pub fn render(plan: &Layout, opt: &Options) -> String {
                 continue;
             }
             let back = (size / 25.0).min(len / 2.0);
-            let p = far + (near - far) * (back / len);
-            let (x, y) = at(p);
-            let _ = writeln!(s, r#"<text x="{x}" y="{y}">{}</text>"#, escape(numeral));
+            let (x, y) = canvas.at(far + (near - far) * (back / len));
+            let _ = writeln!(body, r#"<text x="{x}" y="{y}">{}</text>"#, escape(numeral));
         }
-        let _ = writeln!(s, "</g>");
+        if !body.is_empty() {
+            let _ = writeln!(s, "{text_group}");
+            s.push_str(&body);
+            let _ = writeln!(s, "</g>");
+        }
+    }
+    if opt.date_labels {
+        let mut body = String::new();
+        for c in &plan.curves {
+            // name each date line at the end of its first piece
+            let Some(end) = c.pieces.first().and_then(|p| p.last()) else {
+                continue;
+            };
+            let (x, y) = canvas.at(*end);
+            let _ = writeln!(
+                body,
+                r#"<text class="date" x="{x}" y="{y}" font-size="{}">{}</text>"#,
+                num(size / 50.0),
+                escape(&c.label)
+            );
+        }
+        if !body.is_empty() {
+            let _ = writeln!(
+                s,
+                r#"<g class="date-labels" font-family="serif" text-anchor="end">"#
+            );
+            s.push_str(&body);
+            let _ = writeln!(s, "</g>");
+        }
     }
 
-    let (fx, fy) = at(plan.foot);
+    let (fx, fy) = canvas.at(plan.foot);
     let _ = writeln!(
         s,
         r#"<circle class="foot" cx="{fx}" cy="{fy}" r="{}" fill="black"/>"#,
         num(size / 150.0)
     );
     if let Some(c) = plan.centre {
-        let (cx, cy) = at(c);
+        let (cx, cy) = canvas.at(c);
         let _ = writeln!(
             s,
             r#"<circle class="centre" cx="{cx}" cy="{cy}" r="{}" fill="none" stroke="black" stroke-width="{thin}"/>"#,

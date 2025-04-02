@@ -60,6 +60,9 @@ struct SvgArgs {
     /// Leave the hour numbers off
     #[arg(long)]
     no_numbers: bool,
+    /// Name the declination lines
+    #[arg(long)]
+    date_labels: bool,
 }
 
 #[derive(Args)]
@@ -419,6 +422,7 @@ fn svg(a: &SvgArgs, out: &mut dyn Write) -> Result<()> {
         &draw::Options {
             units,
             labels: !a.no_numbers,
+            date_labels: a.date_labels,
             ..draw::Options::default()
         },
     );

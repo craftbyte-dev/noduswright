@@ -104,6 +104,7 @@ fn units_and_margin() {
             units: "".into(),
             margin: 0.0,
             labels: true,
+            date_labels: false,
         },
     );
     assert_eq!(attr(&s, "svg", "width"), "600");
@@ -145,4 +146,28 @@ fn roman_numerals_on_the_drawing() {
     assert_eq!(s.matches("<line ").count(), 19);
     assert!(s.contains(r#"<line data-hour="08:30""#));
     assert_eq!(s.matches("<text ").count(), 9);
+}
+
+#[test]
+fn empty_groups_are_left_out() {
+    let s = drawing(PORCH, &Options::default());
+    assert!(!s.contains("class=\"mean\""));
+    assert!(!s.contains("class=\"counted\""));
+    assert!(s.contains("class=\"dates\""));
+}
+
+#[test]
+fn date_lines_can_be_named() {
+    let s = drawing(PORCH, &Options::default());
+    assert!(!s.contains("class=\"date\""));
+    let s = drawing(
+        PORCH,
+        &Options {
+            date_labels: true,
+            ..Options::default()
+        },
+    );
+    assert_eq!(s.matches("<text class=\"date\"").count(), 3);
+    assert!(s.contains(">summer solstice</text>"));
+    assert!(s.contains(r#"<g class="date-labels" font-family="serif" text-anchor="end">"#));
 }

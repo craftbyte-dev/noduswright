@@ -273,3 +273,10 @@ fn layout_lists_counted_hours() {
         .out
         .contains("11      not on the face\n\ntemporary hours\n3       156 points\n"));
 }
+
+#[test]
+fn svg_names_the_date_lines_when_asked() {
+    let r = run(&["svg", "--date-labels", "tests/testdata/porch.toml"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    assert!(r.out.contains(">winter solstice</text>"));
+}
