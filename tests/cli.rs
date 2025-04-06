@@ -280,3 +280,68 @@ fn svg_names_the_date_lines_when_asked() {
     assert_eq!(r.code, cli::OK, "{}", r.err);
     assert!(r.out.contains(">winter solstice</text>"));
 }
+
+#[test]
+fn table_for_a_declining_wall() {
+    let r = run(&[
+        "table", "--lat", "52", "--facing", "210", "--from", "06:00", "--to", "18:00",
+    ]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(
+        lines[0],
+        "hour lines for a face looking 210.0° tilted 90.0° at 52°00'N"
+    );
+    assert_eq!(
+        lines[1],
+        "style height 32.22°, substyle 21.34° right of straight down"
+    );
+    assert_eq!(lines[2], "angles clockwise as the face is seen");
+    assert_eq!(lines[3], "hour    from substyle  from straight down");
+    assert_eq!(lines[4], "8             101.57°     80.23°");
+    assert_eq!(lines[8], "12             21.34°      0.00°");
+    assert_eq!(lines.len(), 15);
+}
+
+#[test]
+fn table_for_a_polar_dial_and_a_horizontal_one() {
+    let r = run(&[
+        "table", "--lat", "52", "--tilt", "52", "--from", "09:00", "--to", "15:00",
+    ]);
+    assert!(r.out.contains("substyle straight up"));
+    assert!(r.out.contains("a polar dial"));
+    assert!(r.out.contains("\n9        -1.0000\n"));
+    assert!(r.out.contains("\n15        1.0000\n"));
+    let r = run(&[
+        "table", "--lat", "52", "--tilt", "0", "--from", "12:00", "--to", "13:00",
+    ]);
+    assert!(r.out.contains("hour    from substyle  from north"));
+    assert!(
+        r.out.contains("\n13             11.92°     11.92°\n"),
+        "{}",
+        r.out
+    );
+}
+
+#[test]
+fn table_refuses_bad_ranges() {
+    let r = run(&["table", "--lat", "52", "--from", "14:00", "--to", "10:00"]);
+    assert_eq!(r.err, "noduswright: --to: must not be before --from\n");
+    let r = run(&["table", "--lat", "52", "--every", "0"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    let r = run(&["table", "--lat", "52", "--from", "9"]);
+    assert!(r.err.starts_with("noduswright: --from:"));
+    let r = run(&["table", "--lat", "52", "--to", "99:00"]);
+    assert!(r.err.starts_with("noduswright: --to:"));
+    // a north wall gets only the early morning and the evening of summer
+    let r = run(&["table", "--lat", "52", "--facing", "0"]);
+    assert!(
+        r.out.contains("\n19            -66.48°    113.52°\n"),
+        "{}",
+        r.out
+    );
+    assert!(!r.out.contains("\n12 "));
+    // a face looking straight down at the ground is never lit
+    let r = run(&["table", "--lat", "52", "--tilt", "180"]);
+    assert!(r.out.ends_with("no hour is ever lit\n"), "{}", r.out);
+}

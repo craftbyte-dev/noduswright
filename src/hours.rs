@@ -234,3 +234,61 @@ pub fn times(from: f64, to: f64, step: f64) -> Vec<f64> {
     let count = ((to - from) * 60.0 / step + 1e-9).floor() as usize;
     (0..=count).map(|k| from + k as f64 * step / 60.0).collect()
 }
+
+/// How one hour line is set out from the centre of a dial.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Setting {
+    /// Apparent time in hours.
+    pub time: f64,
+    /// Degrees from the substyle, positive clockwise as the face is seen.
+    pub from_substyle: f64,
+    /// Degrees from the reference line, positive clockwise as the face is
+    /// seen. The reference is straight down from the centre on a wall or a
+    /// sloping face, and north on a level one.
+    pub from_reference: f64,
+    /// On a polar dial, which has no centre, the distance of the hour line
+    /// from the substyle in units of the gnomon height; `None` otherwise.
+    pub offset: Option<f64>,
+}
+
+/// The clockwise angle as seen from the front of a face, from a reference
+/// heading to a heading, both anticlockwise from `u`.
+fn clockwise(from: f64, to: f64) -> f64 {
+    -angle::signed(to - from)
+}
+
+/// The setting out table for hours of apparent time: every hour that is
+/// lit on some day between the declinations `lo` and `hi`.
+pub fn setting_out(dial: &Dial, times: &[f64], lo: f64, hi: f64) -> Vec<Setting> {
+    let pol = dial.polar();
+    let reference = if dial.plane.is_level() { 90.0 } else { -90.0 };
+    let reach = 1e6 * dial.gnomon.height;
+    let mut out = Vec::new();
+    for &t in times {
+        let ha = hour_angle_of(t);
+        let Some(seg) = style_line(dial, ha, lo, hi, reach) else {
+            continue;
+        };
+        let setting = match dial.centre() {
+            Some(_) => Setting {
+                time: t,
+                from_substyle: clockwise(pol.substyle, seg.heading()),
+                from_reference: clockwise(reference, seg.heading()),
+                offset: None,
+            },
+            None => {
+                // the lines are parallel to the substyle; measure across
+                let across = Vec2::new(-angle::sin(pol.substyle), angle::cos(pol.substyle));
+                let off = (seg.midpoint() - dial.gnomon.foot).dot(across);
+                Setting {
+                    time: t,
+                    from_substyle: 0.0,
+                    from_reference: clockwise(reference, pol.substyle),
+                    offset: Some(-off / dial.gnomon.height),
+                }
+            }
+        };
+        out.push(setting);
+    }
+    out
+}

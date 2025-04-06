@@ -11,8 +11,10 @@ use clap::{Args, Parser, Subcommand};
 
 use crate::angle;
 use crate::coord;
+use crate::dial::{Dial, Gnomon};
 use crate::error::{Error, Result};
 use crate::geom::Vec2;
+use crate::hours;
 use crate::layout;
 use crate::place::Place;
 use crate::plane::Plane;
@@ -41,6 +43,8 @@ enum Command {
     Sun(SunArgs),
     /// How a polar style stands on a plane
     Plane(PlaneArgs),
+    /// The angles to set out hour lines from the centre of a dial
+    Table(TableArgs),
     /// Set out every line of a dial described in a spec file
     Layout(LayoutArgs),
     /// Draw a dial described in a spec file as SVG
@@ -63,6 +67,21 @@ struct SvgArgs {
     /// Name the declination lines
     #[arg(long)]
     date_labels: bool,
+}
+
+#[derive(Args)]
+struct TableArgs {
+    #[command(flatten)]
+    plane: PlaneArgs,
+    /// First hour of apparent time, as 06:00
+    #[arg(long, default_value = "00:00")]
+    from: String,
+    /// Last hour of apparent time, as 18:00
+    #[arg(long, default_value = "24:00")]
+    to: String,
+    /// Minutes between lines
+    #[arg(long, default_value_t = 60)]
+    every: u32,
 }
 
 #[derive(Args)]
@@ -147,6 +166,7 @@ where
     let result = match cli.command {
         Command::Sun(a) => sun(&a, out),
         Command::Plane(a) => plane(&a, out),
+        Command::Table(a) => table(&a, out),
         Command::Layout(a) => layout(&a, out),
         Command::Svg(a) => svg(&a, out),
     };
@@ -298,12 +318,12 @@ fn substyle_words(plane: &Plane, heading: f64) -> String {
             side(a, "east", "west", "north")
         }
     } else {
-        side(
-            angle::signed(heading + 90.0),
-            "right",
-            "left",
-            "straight down",
-        )
+        let a = angle::signed(heading + 90.0);
+        if 180.0 - a.abs() < 0.005 {
+            "straight up".to_string()
+        } else {
+            side(a, "right", "left", "straight down")
+        }
     }
 }
 
@@ -429,6 +449,83 @@ fn svg(a: &SvgArgs, out: &mut dyn Write) -> Result<()> {
     match &a.output {
         Some(path) => std::fs::write(path, text).map_err(|e| Error::file(path, e))?,
         None => out.write_all(text.as_bytes())?,
+    }
+    Ok(())
+}
+
+fn table(a: &TableArgs, out: &mut dyn Write) -> Result<()> {
+    let lat = coord::parse_latitude(&a.plane.lat).map_err(|e| Error::option("--lat", e))?;
+    let plane = Plane::new(a.plane.facing, a.plane.tilt)?;
+    let from = time::parse_time(&a.from).map_err(|e| Error::option("--from", e))?;
+    let to = time::parse_time(&a.to).map_err(|e| Error::option("--to", e))?;
+    if to < from {
+        return Err(Error::option("--to", "must not be before --from"));
+    }
+    if a.every == 0 || a.every > 240 {
+        return Err(Error::option(
+            "--every",
+            "must be between 1 and 240 minutes",
+        ));
+    }
+    let dial = Dial::new(
+        lat,
+        plane,
+        Gnomon {
+            foot: Vec2::new(0.0, 0.0),
+            height: 1.0,
+        },
+    );
+    let pol = dial.polar();
+    let eps = crate::sun::obliquity_in(2025);
+    let rows = hours::setting_out(&dial, &hours::times(from, to, a.every as f64), -eps, eps);
+    writeln!(
+        out,
+        "hour lines for a face looking {:.1}° tilted {:.1}° at {}",
+        plane.facing,
+        plane.tilt,
+        angle::format_dm(lat, 'N', 'S')
+    )?;
+    writeln!(
+        out,
+        "style height {:.2}°, substyle {}",
+        pol.style_height,
+        substyle_words(&plane, pol.substyle)
+    )?;
+    let reference = if plane.is_level() {
+        "north"
+    } else {
+        "straight down"
+    };
+    if rows.is_empty() {
+        writeln!(out, "no hour is ever lit")?;
+        return Ok(());
+    }
+    if dial.centre().is_none() {
+        writeln!(
+            out,
+            "a polar dial: lines parallel to the substyle, at gnomon heights across"
+        )?;
+        writeln!(out, "hour    offset")?;
+        for r in &rows {
+            writeln!(
+                out,
+                "{:<6}  {:>8.4}",
+                layout::hour_label(r.time),
+                r.offset.unwrap_or(0.0)
+            )?;
+        }
+        return Ok(());
+    }
+    writeln!(out, "angles clockwise as the face is seen")?;
+    writeln!(out, "hour    from substyle  from {reference}")?;
+    for r in &rows {
+        writeln!(
+            out,
+            "{:<6}  {:>13}  {:>9}",
+            layout::hour_label(r.time),
+            angle::format_deg(r.from_substyle, 2),
+            angle::format_deg(r.from_reference, 2)
+        )?;
     }
     Ok(())
 }
