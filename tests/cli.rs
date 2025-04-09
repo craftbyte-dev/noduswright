@@ -345,3 +345,51 @@ fn table_refuses_bad_ranges() {
     let r = run(&["table", "--lat", "52", "--tilt", "180"]);
     assert!(r.out.ends_with("no hour is ever lit\n"), "{}", r.out);
 }
+
+#[test]
+fn read_a_shadow_on_the_porch() {
+    let r = run(&["read", "tests/testdata/porch.toml", "--at", "255.1,300"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(lines[0], "shadow at (255.1, 300.0)");
+    assert_eq!(
+        lines[1],
+        "sun at declination -5.82°, at noon, altitude 32.0° azimuth 180.0°"
+    );
+    assert_eq!(lines[2], "apparent time 12:00");
+    // the sun is late in March and early in October
+    assert_eq!(lines[3], "on 2025-03-05 the clocks say 12:11");
+    assert_eq!(lines[4], "on 2025-10-07 the clocks say 11:47");
+    assert_eq!(lines.len(), 5);
+    let r = run(&["read", "tests/testdata/porch.toml", "--at", "400,250"]);
+    assert!(r
+        .out
+        .contains("sun at declination 15.79°, 2h 56m after noon, altitude 39.8° azimuth 240.3°\n"));
+    assert!(r.out.contains("on 2025-05-03 the clocks say 14:52\n"));
+}
+
+#[test]
+fn read_refuses_impossible_shadows() {
+    let r = run(&["read", "tests/testdata/porch.toml", "--at", "300,440"]);
+    assert_eq!(r.code, cli::OK);
+    assert!(
+        r.out
+            .ends_with("the sun cannot throw that shadow: it would be below the horizon\n"),
+        "{}",
+        r.out
+    );
+    let r = run(&["read", "tests/testdata/porch.toml", "--at", "300,-9000"]);
+    assert!(
+        r.out.ends_with("the sun never reaches that declination\n"),
+        "{}",
+        r.out
+    );
+    let r = run(&["read", "tests/testdata/porch.toml", "--at", "300"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    assert_eq!(
+        r.err,
+        "noduswright: --at: \"300\" is not a point like 120,85\n"
+    );
+    let r = run(&["read", "tests/testdata/porch.toml", "--at", "a,b"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+}

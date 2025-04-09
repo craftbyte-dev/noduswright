@@ -18,6 +18,7 @@ use crate::hours;
 use crate::layout;
 use crate::place::Place;
 use crate::plane::Plane;
+use crate::read;
 use crate::sky;
 use crate::spec::Design;
 use crate::svg as draw;
@@ -49,6 +50,8 @@ enum Command {
     Layout(LayoutArgs),
     /// Draw a dial described in a spec file as SVG
     Svg(SvgArgs),
+    /// Read the time from where a shadow falls on a dial
+    Read(ReadArgs),
 }
 
 #[derive(Args)]
@@ -82,6 +85,15 @@ struct TableArgs {
     /// Minutes between lines
     #[arg(long, default_value_t = 60)]
     every: u32,
+}
+
+#[derive(Args)]
+struct ReadArgs {
+    /// The dial's spec, a TOML file
+    spec: PathBuf,
+    /// Where the tip of the shadow is on the face, as x,y
+    #[arg(long, allow_hyphen_values = true)]
+    at: String,
 }
 
 #[derive(Args)]
@@ -169,6 +181,7 @@ where
         Command::Table(a) => table(&a, out),
         Command::Layout(a) => layout(&a, out),
         Command::Svg(a) => svg(&a, out),
+        Command::Read(a) => read_command(&a, out),
     };
     match result {
         Ok(()) => OK,
@@ -525,6 +538,64 @@ fn table(a: &TableArgs, out: &mut dyn Write) -> Result<()> {
             layout::hour_label(r.time),
             angle::format_deg(r.from_substyle, 2),
             angle::format_deg(r.from_reference, 2)
+        )?;
+    }
+    Ok(())
+}
+
+/// Reads a point written `x,y`.
+fn parse_point(s: &str) -> Option<Vec2> {
+    let (x, y) = s.split_once(',')?;
+    let x: f64 = x.trim().parse().ok()?;
+    let y: f64 = y.trim().parse().ok()?;
+    (x.is_finite() && y.is_finite()).then(|| Vec2::new(x, y))
+}
+
+fn read_command(a: &ReadArgs, out: &mut dyn Write) -> Result<()> {
+    let p = parse_point(&a.at)
+        .ok_or_else(|| Error::option("--at", format!("{:?} is not a point like 120,85", a.at)))?;
+    let design = Design::load(&a.spec)?;
+    let r = read::read_shadow(&design, p);
+    writeln!(out, "shadow at {}", point(p))?;
+    // within half a minute of noon reads as noon
+    let when = if r.hour_angle.abs() * 4.0 < 0.5 {
+        "at noon".to_string()
+    } else {
+        format!(
+            "{} {} noon",
+            time::format_span(r.hour_angle.abs() * 4.0),
+            if r.hour_angle > 0.0 {
+                "after"
+            } else {
+                "before"
+            }
+        )
+    };
+    writeln!(
+        out,
+        "sun at declination {}, {when}, altitude {:.1}° azimuth {:.1}°",
+        angle::format_deg(r.declination, 2),
+        r.altitude,
+        r.azimuth
+    )?;
+    if !r.possible {
+        let why = if r.altitude <= 0.0 {
+            "below the horizon"
+        } else {
+            "behind the face"
+        };
+        writeln!(out, "the sun cannot throw that shadow: it would be {why}")?;
+        return Ok(());
+    }
+    writeln!(out, "apparent time {}", time::format_time(r.apparent))?;
+    if r.dates.is_empty() {
+        writeln!(out, "the sun never reaches that declination")?;
+    }
+    for (date, clock) in &r.dates {
+        writeln!(
+            out,
+            "on {date} the clocks say {}",
+            time::format_time(*clock)
         )?;
     }
     Ok(())
