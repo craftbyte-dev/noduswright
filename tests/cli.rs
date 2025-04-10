@@ -393,3 +393,81 @@ fn read_refuses_impossible_shadows() {
     let r = run(&["read", "tests/testdata/porch.toml", "--at", "a,b"]);
     assert_eq!(r.code, cli::PROBLEMS);
 }
+
+#[test]
+fn decline_a_wall_from_two_readings() {
+    let r = run(&[
+        "decline",
+        "--lat",
+        "52.2053",
+        "--lon",
+        "0.1218",
+        "--zone",
+        "+1",
+        "--date",
+        "2025-04-10",
+        "--reading",
+        "10:00:00,-40",
+        "--reading",
+        "11:30:00,-17.5",
+    ]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    assert_eq!(
+        r.out,
+        "readings on 2025-04-10 at 52°12'N 0°07'E\n\
+         \x20 time      sun bearing  shadow  wall faces\n\
+         \x20 10:00:00       123.5°  -40.0°      163.5°\n\
+         \x20 11:30:00       149.0°  -17.5°      166.5°\n\
+         the wall faces 165.0°, declining 15.0° east\n\
+         the readings agree to within 1.5°\n"
+    );
+}
+
+#[test]
+fn decline_names_square_walls_and_bad_readings() {
+    // at noon by the clock on the 13th of June at Greenwich the sun is a
+    // tenth of a degree short of south
+    let square = "--reading=12:00:00,0";
+    let r = run(&["decline", "--lat", "52", "--date", "2025-06-13", square]);
+    assert!(r
+        .out
+        .contains("  12:00:00       179.9°    0.0°      179.9°\n"));
+    assert!(r.out.contains("the wall faces 179.9°, declining 0.1° east"));
+    let noon = "--reading=12:00:00,-0.1";
+    let r = run(&["decline", "--lat", "52", "--date", "2025-06-13", noon]);
+    assert!(
+        r.out.contains("the wall faces 180.0°, a direct south wall"),
+        "{}",
+        r.out
+    );
+    assert!(!r.out.contains("agree"));
+    let r = run(&[
+        "decline",
+        "--lat",
+        "52",
+        "--date",
+        "2025-06-13",
+        "--reading",
+        "noon",
+    ]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    assert_eq!(
+        r.err,
+        "noduswright: --reading: \"noon\" is not a time and an angle like 10:42:30,12.5\n"
+    );
+    let r = run(&[
+        "decline",
+        "--lat",
+        "52",
+        "--date",
+        "2025-06-13",
+        "--reading",
+        "12:00,91",
+    ]);
+    assert_eq!(
+        r.err,
+        "noduswright: --reading: a shadow at 91 degrees from square is not on the board\n"
+    );
+    let r = run(&["decline", "--lat", "52", "--date", "2025-06-13"]);
+    assert_eq!(r.code, cli::USAGE);
+}

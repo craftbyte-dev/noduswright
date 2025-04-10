@@ -10,6 +10,7 @@ pub mod cli;
 pub mod coord;
 pub mod counted;
 pub mod curves;
+pub mod decline;
 pub mod dial;
 pub mod error;
 pub mod face;

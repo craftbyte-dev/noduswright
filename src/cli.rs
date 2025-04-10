@@ -11,6 +11,7 @@ use clap::{Args, Parser, Subcommand};
 
 use crate::angle;
 use crate::coord;
+use crate::decline::{self, Observation};
 use crate::dial::{Dial, Gnomon};
 use crate::error::{Error, Result};
 use crate::geom::Vec2;
@@ -44,6 +45,8 @@ enum Command {
     Sun(SunArgs),
     /// How a polar style stands on a plane
     Plane(PlaneArgs),
+    /// Which way a wall faces, from shadows on a board held square to it
+    Decline(DeclineArgs),
     /// The angles to set out hour lines from the centre of a dial
     Table(TableArgs),
     /// Set out every line of a dial described in a spec file
@@ -70,6 +73,19 @@ struct SvgArgs {
     /// Name the declination lines
     #[arg(long)]
     date_labels: bool,
+}
+
+#[derive(Args)]
+struct DeclineArgs {
+    #[command(flatten)]
+    site: Site,
+    /// The day the readings were taken, as 2025-04-10
+    #[arg(long)]
+    date: String,
+    /// A clock time and the shadow's angle from square, as 10:42:30,12.5;
+    /// positive when the shadow leans right as you face the wall
+    #[arg(long = "reading", required = true, allow_hyphen_values = true)]
+    readings: Vec<String>,
 }
 
 #[derive(Args)]
@@ -178,6 +194,7 @@ where
     let result = match cli.command {
         Command::Sun(a) => sun(&a, out),
         Command::Plane(a) => plane(&a, out),
+        Command::Decline(a) => decline_command(&a, out),
         Command::Table(a) => table(&a, out),
         Command::Layout(a) => layout(&a, out),
         Command::Svg(a) => svg(&a, out),
@@ -597,6 +614,61 @@ fn read_command(a: &ReadArgs, out: &mut dyn Write) -> Result<()> {
             "on {date} the clocks say {}",
             time::format_time(*clock)
         )?;
+    }
+    Ok(())
+}
+
+fn decline_command(a: &DeclineArgs, out: &mut dyn Write) -> Result<()> {
+    let place = a.site.place()?;
+    let date = Date::parse(&a.date)?;
+    let mut obs = Vec::with_capacity(a.readings.len());
+    for r in &a.readings {
+        let bad = || {
+            Error::option(
+                "--reading",
+                format!("{r:?} is not a time and an angle like 10:42:30,12.5"),
+            )
+        };
+        let (t, ang) = r.split_once(',').ok_or_else(bad)?;
+        let clock = time::parse_time(t).map_err(|_| bad())?;
+        let angle: f64 = ang.trim().parse().map_err(|_| bad())?;
+        obs.push(Observation { clock, angle });
+    }
+    let found =
+        decline::wall_facing(&place, date, &obs).map_err(|e| Error::option("--reading", e))?;
+    writeln!(
+        out,
+        "readings on {date} at {} {}",
+        angle::format_dm(place.latitude, 'N', 'S'),
+        angle::format_dm(place.longitude, 'E', 'W')
+    )?;
+    writeln!(out, "  time      sun bearing  shadow  wall faces")?;
+    for (k, o) in obs.iter().enumerate() {
+        writeln!(
+            out,
+            "  {}  {:>10.1}°  {:>5.1}°  {:>9.1}°",
+            time::format_time_seconds(o.clock),
+            found.sun_azimuths[k],
+            o.angle,
+            found.each[k]
+        )?;
+    }
+    let plane = Plane::vertical(found.facing);
+    let dec = plane.declination();
+    let way = if dec.abs() < 0.05 {
+        "a direct south wall".to_string()
+    } else if dec.abs() > 179.95 {
+        "a direct north wall".to_string()
+    } else {
+        format!(
+            "declining {:.1}° {}",
+            dec.abs(),
+            if dec > 0.0 { "west" } else { "east" }
+        )
+    };
+    writeln!(out, "the wall faces {:.1}°, {way}", found.facing)?;
+    if obs.len() > 1 {
+        writeln!(out, "the readings agree to within {:.1}°", found.spread)?;
     }
     Ok(())
 }
