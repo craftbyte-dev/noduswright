@@ -5,6 +5,7 @@
 //! every date, and draws the lines a dial maker cuts or paints.
 
 pub mod analemma;
+pub mod analemmatic;
 pub mod angle;
 pub mod cli;
 pub mod coord;
