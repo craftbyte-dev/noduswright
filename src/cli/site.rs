@@ -1,0 +1,317 @@
+//! The commands about the sky and the plane, which need no spec file.
+
+use std::io::Write;
+
+use clap::Args;
+
+use super::{substyle_words, Site};
+use crate::angle;
+use crate::coord;
+use crate::decline::{self, Observation};
+use crate::dial::{Dial, Gnomon};
+use crate::error::{Error, Result};
+use crate::geom::Vec2;
+use crate::hours;
+use crate::layout;
+use crate::plane::Plane;
+use crate::sky;
+use crate::time::{self, Date};
+
+#[derive(Args)]
+pub(super) struct DeclineArgs {
+    #[command(flatten)]
+    site: Site,
+    /// The day the readings were taken, as 2025-04-10
+    #[arg(long)]
+    date: String,
+    /// A clock time and the shadow's angle from square, as 10:42:30,12.5;
+    /// positive when the shadow leans right as you face the wall
+    #[arg(long = "reading", required = true, allow_hyphen_values = true)]
+    readings: Vec<String>,
+}
+
+#[derive(Args)]
+pub(super) struct TableArgs {
+    #[command(flatten)]
+    plane: PlaneArgs,
+    /// First hour of apparent time, as 06:00
+    #[arg(long, default_value = "00:00")]
+    from: String,
+    /// Last hour of apparent time, as 18:00
+    #[arg(long, default_value = "24:00")]
+    to: String,
+    /// Minutes between lines
+    #[arg(long, default_value_t = 60)]
+    every: u32,
+}
+
+#[derive(Args)]
+pub(super) struct SunArgs {
+    #[command(flatten)]
+    site: Site,
+    /// The day, as 2025-06-21
+    #[arg(long)]
+    date: String,
+    /// Minutes between rows of the table
+    #[arg(long, default_value_t = 60)]
+    every: u32,
+}
+
+#[derive(Args)]
+pub(super) struct PlaneArgs {
+    /// Latitude, such as 52.2 or "52 12 N"
+    #[arg(long, allow_hyphen_values = true)]
+    lat: String,
+    /// Bearing the face looks towards, clockwise from north
+    #[arg(long, allow_hyphen_values = true, default_value_t = 180.0)]
+    facing: f64,
+    /// Tilt of the face from horizontal: 0 level, 90 a wall
+    #[arg(long, default_value_t = 90.0)]
+    tilt: f64,
+}
+
+pub(super) fn sun(a: &SunArgs, out: &mut dyn Write) -> Result<()> {
+    let place = a.site.place()?;
+    let date = Date::parse(&a.date)?;
+    if a.every == 0 || a.every > 720 {
+        return Err(Error::option(
+            "--every",
+            "must be between 1 and 720 minutes",
+        ));
+    }
+    let noon_sun = place.sun(date, place.noon(date));
+    writeln!(
+        out,
+        "{date} at {} {}, zone {}",
+        angle::format_dm(place.latitude, 'N', 'S'),
+        angle::format_dm(place.longitude, 'E', 'W'),
+        time::format_offset(place.zone)
+    )?;
+    writeln!(
+        out,
+        "declination       {}",
+        angle::format_deg(noon_sun.declination, 2)
+    )?;
+    writeln!(
+        out,
+        "equation of time  {}",
+        time::format_minutes(noon_sun.equation_of_time)
+    )?;
+    let noon = time::format_time(place.noon(date));
+    match place.sunrise_sunset(date) {
+        Some((rise, set)) => writeln!(
+            out,
+            "sunrise {}  noon {noon}  sunset {}",
+            time::format_time(rise),
+            time::format_time(set)
+        )?,
+        None => writeln!(out, "no sunrise or sunset  noon {noon}")?,
+    }
+    writeln!(out, "  clock  solar  altitude  azimuth")?;
+    let mut rows = 0;
+    let mut minute = 0;
+    while minute < 1440 {
+        let clock = minute as f64 / 60.0;
+        let s = place.sun(date, clock);
+        let h = place.hour_angle(date, clock);
+        let dir = sky::direction(place.latitude, s.declination, h);
+        let alt = sky::altitude(dir);
+        if alt > 0.0 {
+            writeln!(
+                out,
+                "  {}  {}  {:>7.1}°  {:>6.1}°",
+                time::format_time(clock),
+                time::format_time(place.apparent_time(date, clock)),
+                alt,
+                sky::azimuth(dir)
+            )?;
+            rows += 1;
+        }
+        minute += a.every;
+    }
+    if rows == 0 {
+        writeln!(out, "  the sun stays below the horizon")?;
+    }
+    Ok(())
+}
+
+pub(super) fn plane(a: &PlaneArgs, out: &mut dyn Write) -> Result<()> {
+    let lat = coord::parse_latitude(&a.lat).map_err(|e| Error::option("--lat", e))?;
+    let plane = Plane::new(a.facing, a.tilt)?;
+    let pol = plane.polar(lat);
+    writeln!(
+        out,
+        "face looking {:.1}° tilted {:.1}° at {}",
+        plane.facing,
+        plane.tilt,
+        angle::format_dm(lat, 'N', 'S')
+    )?;
+    let dec = plane.declination();
+    let side = if dec.abs() < 0.05 {
+        String::new()
+    } else if dec > 0.0 {
+        " west".into()
+    } else {
+        " east".into()
+    };
+    writeln!(out, "declination           {:.2}°{side}", dec.abs())?;
+    writeln!(out, "reclination           {:.2}°", plane.reclination())?;
+    writeln!(out, "style height          {:.2}°", pol.style_height)?;
+    writeln!(
+        out,
+        "substyle              {}",
+        substyle_words(&plane, pol.substyle)
+    )?;
+    let dl = pol.longitude_difference;
+    let when = if dl.abs() < 0.005 {
+        "at noon".to_string()
+    } else {
+        format!(
+            "{} {} noon",
+            time::format_span(dl.abs() * 4.0),
+            if dl > 0.0 { "after" } else { "before" }
+        )
+    };
+    writeln!(out, "longitude difference  {:.2}°, {when}", dl.abs())?;
+    if pol.style_height < 0.05 {
+        writeln!(out, "the style lies parallel to the face: a polar dial")?;
+    } else if pol.style_height > 89.95 {
+        writeln!(
+            out,
+            "the style stands square to the face: an equatorial dial"
+        )?;
+    }
+    Ok(())
+}
+
+pub(super) fn table(a: &TableArgs, out: &mut dyn Write) -> Result<()> {
+    let lat = coord::parse_latitude(&a.plane.lat).map_err(|e| Error::option("--lat", e))?;
+    let plane = Plane::new(a.plane.facing, a.plane.tilt)?;
+    let from = time::parse_time(&a.from).map_err(|e| Error::option("--from", e))?;
+    let to = time::parse_time(&a.to).map_err(|e| Error::option("--to", e))?;
+    if to < from {
+        return Err(Error::option("--to", "must not be before --from"));
+    }
+    if a.every == 0 || a.every > 240 {
+        return Err(Error::option(
+            "--every",
+            "must be between 1 and 240 minutes",
+        ));
+    }
+    let dial = Dial::new(
+        lat,
+        plane,
+        Gnomon {
+            foot: Vec2::new(0.0, 0.0),
+            height: 1.0,
+        },
+    );
+    let pol = dial.polar();
+    let eps = crate::sun::obliquity_in(2025);
+    let rows = hours::setting_out(&dial, &hours::times(from, to, a.every as f64), -eps, eps);
+    writeln!(
+        out,
+        "hour lines for a face looking {:.1}° tilted {:.1}° at {}",
+        plane.facing,
+        plane.tilt,
+        angle::format_dm(lat, 'N', 'S')
+    )?;
+    writeln!(
+        out,
+        "style height {:.2}°, substyle {}",
+        pol.style_height,
+        substyle_words(&plane, pol.substyle)
+    )?;
+    let reference = if plane.is_level() {
+        "north"
+    } else {
+        "straight down"
+    };
+    if rows.is_empty() {
+        writeln!(out, "no hour is ever lit")?;
+        return Ok(());
+    }
+    if dial.centre().is_none() {
+        writeln!(
+            out,
+            "a polar dial: lines parallel to the substyle, at gnomon heights across"
+        )?;
+        writeln!(out, "hour    offset")?;
+        for r in &rows {
+            writeln!(
+                out,
+                "{:<6}  {:>8.4}",
+                layout::hour_label(r.time),
+                r.offset.unwrap_or(0.0)
+            )?;
+        }
+        return Ok(());
+    }
+    writeln!(out, "angles clockwise as the face is seen")?;
+    writeln!(out, "hour    from substyle  from {reference}")?;
+    for r in &rows {
+        writeln!(
+            out,
+            "{:<6}  {:>13}  {:>9}",
+            layout::hour_label(r.time),
+            angle::format_deg(r.from_substyle, 2),
+            angle::format_deg(r.from_reference, 2)
+        )?;
+    }
+    Ok(())
+}
+
+pub(super) fn decline_command(a: &DeclineArgs, out: &mut dyn Write) -> Result<()> {
+    let place = a.site.place()?;
+    let date = Date::parse(&a.date)?;
+    let mut obs = Vec::with_capacity(a.readings.len());
+    for r in &a.readings {
+        let bad = || {
+            Error::option(
+                "--reading",
+                format!("{r:?} is not a time and an angle like 10:42:30,12.5"),
+            )
+        };
+        let (t, ang) = r.split_once(',').ok_or_else(bad)?;
+        let clock = time::parse_time(t).map_err(|_| bad())?;
+        let angle: f64 = ang.trim().parse().map_err(|_| bad())?;
+        obs.push(Observation { clock, angle });
+    }
+    let found =
+        decline::wall_facing(&place, date, &obs).map_err(|e| Error::option("--reading", e))?;
+    writeln!(
+        out,
+        "readings on {date} at {} {}",
+        angle::format_dm(place.latitude, 'N', 'S'),
+        angle::format_dm(place.longitude, 'E', 'W')
+    )?;
+    writeln!(out, "  time      sun bearing  shadow  wall faces")?;
+    for (k, o) in obs.iter().enumerate() {
+        writeln!(
+            out,
+            "  {}  {:>10.1}°  {:>5.1}°  {:>9.1}°",
+            time::format_time_seconds(o.clock),
+            found.sun_azimuths[k],
+            o.angle,
+            found.each[k]
+        )?;
+    }
+    let plane = Plane::vertical(found.facing);
+    let dec = plane.declination();
+    let way = if dec.abs() < 0.05 {
+        "a direct south wall".to_string()
+    } else if dec.abs() > 179.95 {
+        "a direct north wall".to_string()
+    } else {
+        format!(
+            "declining {:.1}° {}",
+            dec.abs(),
+            if dec > 0.0 { "west" } else { "east" }
+        )
+    };
+    writeln!(out, "the wall faces {:.1}°, {way}", found.facing)?;
+    if obs.len() > 1 {
+        writeln!(out, "the readings agree to within {:.1}°", found.spread)?;
+    }
+    Ok(())
+}
