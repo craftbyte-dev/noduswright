@@ -9,6 +9,7 @@ use std::io::Write;
 use clap::{Args, Parser, Subcommand};
 
 mod dial;
+mod ground;
 mod site;
 
 use crate::angle;
@@ -49,6 +50,8 @@ enum Command {
     Svg(dial::SvgArgs),
     /// Read the time from where a shadow falls on a dial
     Read(dial::ReadArgs),
+    /// Lay out an analemmatic dial on the ground
+    Analemmatic(ground::AnalemmaticArgs),
 }
 
 /// Where the dial is.
@@ -107,6 +110,7 @@ where
         Command::Layout(a) => dial::layout(&a, out),
         Command::Svg(a) => dial::svg(&a, out),
         Command::Read(a) => dial::read_command(&a, out),
+        Command::Analemmatic(a) => ground::analemmatic(&a, out),
     };
     match result {
         Ok(()) => OK,

@@ -273,3 +273,96 @@ pub fn render(plan: &Layout, opt: &Options) -> String {
     s.push_str("</svg>\n");
     s
 }
+
+/// Draws an analemmatic dial: the ellipse, its hour points with their
+/// numbers, and the date scale the gnomon stands on. `hours` and `dates`
+/// are the marks and their places, with the ellipse centred on the origin.
+pub fn render_analemmatic(
+    name: &str,
+    major: f64,
+    minor: f64,
+    hours: &[(String, Vec2)],
+    dates: &[(String, Vec2)],
+    units: &str,
+) -> String {
+    let margin = major * 0.25;
+    let lo = Vec2::new(-major - margin, -minor - margin);
+    let hi = Vec2::new(major + margin, minor + margin);
+    let canvas = Canvas {
+        lo,
+        hi,
+        margin: 0.0,
+    };
+    let (w, h) = (hi.x - lo.x, hi.y - lo.y);
+    let thin = num(major / 300.0);
+    let font = num(major / 15.0);
+    let mut s = String::new();
+    let _ = writeln!(
+        s,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}{units}" height="{}{units}" viewBox="0 0 {} {}">"#,
+        num(w),
+        num(h),
+        num(w),
+        num(h)
+    );
+    let _ = writeln!(s, "<title>{}</title>", escape(name));
+    let ring: Vec<Vec2> = (0..=180)
+        .map(|k| {
+            let a = (k as f64 * 2.0).to_radians();
+            Vec2::new(major * a.cos(), minor * a.sin())
+        })
+        .collect();
+    let _ = writeln!(
+        s,
+        r#"<polyline class="ellipse" points="{}" fill="none" stroke="black" stroke-width="{thin}"/>"#,
+        canvas.points(&ring)
+    );
+    let _ = writeln!(
+        s,
+        r#"<g class="hour-points" font-family="serif" font-size="{font}" text-anchor="middle" dominant-baseline="middle">"#
+    );
+    for (label, p) in hours {
+        let (x, y) = canvas.at(*p);
+        let _ = writeln!(
+            s,
+            r#"<circle cx="{x}" cy="{y}" r="{}" fill="black"/>"#,
+            num(major / 80.0)
+        );
+        // the number sits outside the ellipse, along the line from the centre
+        let out = if p.len() > 1e-12 {
+            *p * (1.0 + major * 0.12 / p.len())
+        } else {
+            *p
+        };
+        let (tx, ty) = canvas.at(out);
+        let _ = writeln!(s, r#"<text x="{tx}" y="{ty}">{}</text>"#, escape(label));
+    }
+    let _ = writeln!(s, "</g>");
+    if let (Some(first), Some(last)) = (
+        dates.iter().map(|d| d.1.y).reduce(f64::min),
+        dates.iter().map(|d| d.1.y).reduce(f64::max),
+    ) {
+        let (x1, y1) = canvas.at(Vec2::new(0.0, first));
+        let (x2, y2) = canvas.at(Vec2::new(0.0, last));
+        let _ = writeln!(
+            s,
+            r#"<g class="date-scale" stroke="black" stroke-width="{thin}" font-family="serif" font-size="{}">"#,
+            num(major / 30.0)
+        );
+        let _ = writeln!(s, r#"<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}"/>"#);
+        for (label, p) in dates {
+            let (xa, ya) = canvas.at(*p - Vec2::new(major / 40.0, 0.0));
+            let (xb, yb) = canvas.at(*p + Vec2::new(major / 40.0, 0.0));
+            let _ = writeln!(s, r#"<line x1="{xa}" y1="{ya}" x2="{xb}" y2="{yb}"/>"#);
+            let (tx, ty) = canvas.at(*p + Vec2::new(major / 30.0, 0.0));
+            let _ = writeln!(
+                s,
+                r#"<text x="{tx}" y="{ty}" stroke="none">{}</text>"#,
+                escape(label)
+            );
+        }
+        let _ = writeln!(s, "</g>");
+    }
+    s.push_str("</svg>\n");
+    s
+}

@@ -471,3 +471,113 @@ fn decline_names_square_walls_and_bad_readings() {
     let r = run(&["decline", "--lat", "52", "--date", "2025-06-13"]);
     assert_eq!(r.code, cli::USAGE);
 }
+
+#[test]
+fn analemmatic_dial_on_a_lawn() {
+    let r = run(&[
+        "analemmatic",
+        "--lat",
+        "52.2",
+        "--lon",
+        "0.12",
+        "--major",
+        "3",
+    ]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(
+        lines[0],
+        "analemmatic dial at 52°12'N, semi-major 3.000, semi-minor 2.370"
+    );
+    assert_eq!(lines[1], "hour    point");
+    assert_eq!(lines[2], "6       (-3.000, 0.000)");
+    assert_eq!(lines[8], "12      (0.000, 2.370)");
+    assert_eq!(lines[15], "date scale, along the north to south axis");
+    assert_eq!(lines[16], "2025-01-01    -0.779");
+    assert_eq!(lines[22], "2025-07-01     0.783");
+    assert_eq!(
+        lines[28],
+        "tallest gnomon needed 2.866, at 12:00 on the summer solstice"
+    );
+    assert_eq!(lines.len(), 29);
+}
+
+#[test]
+fn analemmatic_zone_time_and_drawing() {
+    let dir = std::env::temp_dir().join(format!("noduswright-ana-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("lawn.svg");
+    let r = run(&[
+        "analemmatic",
+        "--lat",
+        "52.2",
+        "--lon",
+        "-3",
+        "--major",
+        "3",
+        "--zone-time",
+        "--from",
+        "11:00",
+        "--to",
+        "13:00",
+        "--svg",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    // twelve minutes west of the zone meridian, noon by the clock comes
+    // while the sun is still three degrees east of south, and like the
+    // morning points the noon point moves to the west
+    assert!(
+        r.out.contains("hour points moved -12m 00s for zone time"),
+        "{}",
+        r.out
+    );
+    let noon = r.out.lines().find(|l| l.starts_with("12 ")).unwrap();
+    assert!(noon.starts_with("12      (-0.157,"), "{noon}");
+    let svg = std::fs::read_to_string(&path).unwrap();
+    // a quarter of the axis spare on each side
+    assert!(svg.contains("width=\"7.5m\""), "{}", &svg[..200]);
+    assert_eq!(svg.matches("<circle ").count(), 3);
+    assert!(svg.contains(">Jul</text>"));
+    assert!(svg.contains(r#"<polyline class="ellipse""#));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn analemmatic_refuses_bad_sizes() {
+    let r = run(&["analemmatic", "--lat", "52", "--major", "0"]);
+    assert_eq!(
+        r.err,
+        "noduswright: --major: the semi-major axis 0 is not a positive size\n"
+    );
+    let r = run(&["analemmatic", "--lat", "0.2", "--major", "3"]);
+    assert_eq!(
+        r.err,
+        "noduswright: --major: at the equator the ellipse closes to a line\n"
+    );
+    let r = run(&[
+        "analemmatic",
+        "--lat",
+        "52",
+        "--major",
+        "3",
+        "--units",
+        "ft",
+    ]);
+    assert_eq!(
+        r.err,
+        "noduswright: --units: \"ft\" is not m, cm, mm or none\n"
+    );
+    let r = run(&[
+        "analemmatic",
+        "--lat",
+        "52",
+        "--major",
+        "3",
+        "--from",
+        "14:00",
+        "--to",
+        "10:00",
+    ]);
+    assert_eq!(r.code, cli::PROBLEMS);
+}
