@@ -52,6 +52,8 @@ enum Command {
     Read(dial::ReadArgs),
     /// Lay out an analemmatic dial on the ground
     Analemmatic(ground::AnalemmaticArgs),
+    /// Lay out a shepherd's pillar dial
+    Shepherd(ground::ShepherdArgs),
 }
 
 /// Where the dial is.
@@ -111,6 +113,7 @@ where
         Command::Svg(a) => dial::svg(&a, out),
         Command::Read(a) => dial::read_command(&a, out),
         Command::Analemmatic(a) => ground::analemmatic(&a, out),
+        Command::Shepherd(a) => ground::shepherd(&a, out),
     };
     match result {
         Ok(()) => OK,

@@ -581,3 +581,102 @@ fn analemmatic_refuses_bad_sizes() {
     ]);
     assert_eq!(r.code, cli::PROBLEMS);
 }
+
+#[test]
+fn shepherd_table_and_drawing() {
+    let dir = std::env::temp_dir().join(format!("noduswright-pillar-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("pillar.svg");
+    let r = run(&[
+        "shepherd",
+        "--lat",
+        "43",
+        "--gnomon",
+        "30",
+        "--circumference",
+        "200",
+        "--height",
+        "60",
+        "--svg",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(
+        lines[0],
+        "pillar dial at 43°00'N, gnomon 30, 200 round and 60 long"
+    );
+    assert_eq!(
+        lines[2],
+        "month         0h      1h      2h      3h      4h      5h      6h"
+    );
+    assert_eq!(
+        lines[3],
+        "Jan         13.4    12.5    10.0     6.5     2.1       -       -"
+    );
+    assert_eq!(
+        lines[8],
+        "Jun          off     off    47.1    32.6    22.2    14.4     8.0"
+    );
+    let svg = std::fs::read_to_string(&path).unwrap();
+    assert!(svg.contains(r#"width="209.6mm""#), "{}", &svg[..120]);
+    assert_eq!(svg.matches("<line ").count(), 12);
+    assert!(svg.contains(r#"data-hours="9 and 15""#));
+    // the noon curve runs off the bottom in summer, so it is in two pieces
+    assert_eq!(svg.matches(r#"data-hours="12""#).count(), 2);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn shepherd_names_the_bad_size() {
+    let r = run(&[
+        "shepherd",
+        "--lat",
+        "43",
+        "--gnomon",
+        "30",
+        "--circumference=-5",
+        "--height",
+        "60",
+    ]);
+    assert_eq!(
+        r.err,
+        "noduswright: --circumference: circumference -5 is not a positive size\n"
+    );
+    let r = run(&[
+        "shepherd",
+        "--lat",
+        "43",
+        "--gnomon",
+        "0",
+        "--circumference",
+        "5",
+        "--height",
+        "60",
+    ]);
+    assert!(r.err.starts_with("noduswright: --gnomon: "));
+    let r = run(&[
+        "shepherd",
+        "--lat",
+        "43",
+        "--gnomon",
+        "3",
+        "--circumference",
+        "5",
+        "--height",
+        "0",
+    ]);
+    assert!(r.err.starts_with("noduswright: --height: "));
+    let r = run(&[
+        "shepherd",
+        "--lat",
+        "x",
+        "--gnomon",
+        "3",
+        "--circumference",
+        "5",
+        "--height",
+        "1",
+    ]);
+    assert!(r.err.starts_with("noduswright: --lat: "));
+}

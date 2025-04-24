@@ -11,6 +11,7 @@ use crate::angle;
 use crate::error::{Error, Result};
 use crate::hours;
 use crate::layout;
+use crate::shepherd::{Shepherd, ShepherdError};
 use crate::sun;
 use crate::svg as draw;
 use crate::time;
@@ -43,6 +44,113 @@ pub(super) struct AnalemmaticArgs {
     units: String,
 }
 
+#[derive(Args)]
+pub(super) struct ShepherdArgs {
+    /// Latitude, such as 43.0 or "43 0 N"
+    #[arg(long, allow_hyphen_values = true)]
+    lat: String,
+    /// Length of the level gnomon
+    #[arg(long)]
+    gnomon: f64,
+    /// Distance round the cylinder
+    #[arg(long)]
+    circumference: f64,
+    /// Length of the cylinder below the gnomon
+    #[arg(long)]
+    height: f64,
+    /// The year the columns are for
+    #[arg(long, default_value_t = 2025)]
+    year: i32,
+    /// Also draw the unrolled surface as SVG into this file
+    #[arg(long)]
+    svg: Option<PathBuf>,
+    /// The unit of the drawing: m, cm, mm, or none
+    #[arg(long, default_value = "mm")]
+    units: String,
+}
+
+fn units_of(units: &str) -> Result<String> {
+    match units {
+        "m" | "cm" | "mm" => Ok(units.to_string()),
+        "none" => Ok(String::new()),
+        other => Err(Error::option(
+            "--units",
+            format!("{other:?} is not m, cm, mm or none"),
+        )),
+    }
+}
+
+pub(super) fn shepherd(a: &ShepherdArgs, out: &mut dyn Write) -> Result<()> {
+    let lat = crate::coord::parse_latitude(&a.lat).map_err(|e| Error::option("--lat", e))?;
+    let units = units_of(&a.units)?;
+    let pillar = Shepherd::new(lat, a.gnomon, a.circumference, a.height, a.year).map_err(|e| {
+        let ShepherdError::Size { what, .. } = &e;
+        let option = match *what {
+            "gnomon" => "--gnomon",
+            "circumference" => "--circumference",
+            _ => "--height",
+        };
+        Error::option(option, e)
+    })?;
+    writeln!(
+        out,
+        "pillar dial at {}, gnomon {}, {} round and {} long",
+        angle::format_dm(lat, 'N', 'S'),
+        a.gnomon,
+        a.circumference,
+        a.height
+    )?;
+    writeln!(
+        out,
+        "shadow drop on the first of each month, by hours from noon"
+    )?;
+    write!(out, "month   ")?;
+    for k in 0..=6 {
+        write!(out, "{:>8}", format!("{k}h"))?;
+    }
+    writeln!(out)?;
+    for (d, _) in pillar.months() {
+        write!(out, "{:<8}", month_name(d.month))?;
+        let dec = sun::on(d, 12.0).declination;
+        for k in 0..=6 {
+            match pillar.drop(dec, 15.0 * k as f64) {
+                Some(v) if v <= a.height => write!(out, "{v:>8.1}")?,
+                Some(_) => write!(out, "{:>8}", "off")?,
+                None => write!(out, "{:>8}", "-")?,
+            }
+        }
+        writeln!(out)?;
+    }
+    if let Some(path) = &a.svg {
+        let months: Vec<(String, f64)> = pillar
+            .months()
+            .into_iter()
+            .map(|(d, x)| (month_name(d.month).to_string(), x))
+            .collect();
+        let curves: Vec<(String, Vec<crate::curves::Polyline>)> = (0..=6)
+            .map(|k| {
+                let label = if k == 0 {
+                    "12".to_string()
+                } else {
+                    format!("{} and {}", 12 - k, 12 + k)
+                };
+                (label, pillar.hour_curve(k as f64))
+            })
+            .collect();
+        let text = draw::render_pillar(
+            "pillar dial",
+            a.circumference,
+            a.height,
+            &months,
+            &curves,
+            &units,
+        );
+        std::fs::write(path, text).map_err(|e| Error::file(path, e))?;
+        writeln!(out, "drawing written to {}", path.display())?;
+    }
+    Ok(())
+}
+
 pub(super) fn analemmatic(a: &AnalemmaticArgs, out: &mut dyn Write) -> Result<()> {
     let place = a.site.place()?;
     let dial =
@@ -52,16 +160,7 @@ pub(super) fn analemmatic(a: &AnalemmaticArgs, out: &mut dyn Write) -> Result<()
     if to < from {
         return Err(Error::option("--to", "must not be before --from"));
     }
-    let units = match a.units.as_str() {
-        "m" | "cm" | "mm" => a.units.clone(),
-        "none" => String::new(),
-        other => {
-            return Err(Error::option(
-                "--units",
-                format!("{other:?} is not m, cm, mm or none"),
-            ))
-        }
-    };
+    let units = units_of(&a.units)?;
     // the longitude correction moves every hour point round by a quarter
     // degree a minute
     let shift = if a.zone_time {

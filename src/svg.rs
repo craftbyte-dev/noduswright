@@ -366,3 +366,78 @@ pub fn render_analemmatic(
     s.push_str("</svg>\n");
     s
 }
+
+/// Draws the unrolled surface of a pillar dial: the month columns and the
+/// hour curves, ready to wrap round the cylinder with the gnomon at the
+/// top edge.
+pub fn render_pillar(
+    name: &str,
+    circumference: f64,
+    height: f64,
+    months: &[(String, f64)],
+    curves: &[(String, Vec<crate::curves::Polyline>)],
+    units: &str,
+) -> String {
+    let margin = height * 0.08;
+    let canvas = Canvas {
+        lo: Vec2::new(0.0, -height),
+        hi: Vec2::new(circumference, 0.0),
+        margin,
+    };
+    let (w, h) = (circumference + 2.0 * margin, height + 2.0 * margin);
+    let size = circumference.max(height);
+    let thin = num(size / 600.0);
+    let thick = num(size / 300.0);
+    let mut s = String::new();
+    let _ = writeln!(
+        s,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}{units}" height="{}{units}" viewBox="0 0 {} {}">"#,
+        num(w),
+        num(h),
+        num(w),
+        num(h)
+    );
+    let _ = writeln!(s, "<title>{}</title>", escape(name));
+    let outline = [
+        Vec2::new(0.0, 0.0),
+        Vec2::new(circumference, 0.0),
+        Vec2::new(circumference, -height),
+        Vec2::new(0.0, -height),
+        Vec2::new(0.0, 0.0),
+    ];
+    let _ = writeln!(
+        s,
+        r#"<polyline class="surface" points="{}" fill="none" stroke="black" stroke-width="{thick}"/>"#,
+        canvas.points(&outline)
+    );
+    let _ = writeln!(
+        s,
+        r#"<g class="months" stroke="black" stroke-width="{thin}" font-family="serif" font-size="{}" text-anchor="middle">"#,
+        num(size / 50.0)
+    );
+    for (k, (label, x)) in months.iter().enumerate() {
+        let (x1, y1) = canvas.at(Vec2::new(*x, 0.0));
+        let (x2, y2) = canvas.at(Vec2::new(*x, -height));
+        let _ = writeln!(s, r#"<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}"/>"#);
+        let next = months.get(k + 1).map(|m| m.1).unwrap_or(circumference);
+        let (tx, ty) = canvas.at(Vec2::new((x + next) / 2.0, margin * 0.4));
+        let _ = writeln!(
+            s,
+            r#"<text x="{tx}" y="{ty}" stroke="none">{}</text>"#,
+            escape(label)
+        );
+    }
+    let _ = writeln!(s, "</g>");
+    polylines(
+        &mut s,
+        &canvas,
+        &format!(r#"<g class="hours" fill="none" stroke="black" stroke-width="{thick}">"#),
+        curves.iter().flat_map(|(label, pieces)| {
+            pieces
+                .iter()
+                .map(move |p| (format!(r#"data-hours="{}""#, escape(label)), p.as_slice()))
+        }),
+    );
+    s.push_str("</svg>\n");
+    s
+}
