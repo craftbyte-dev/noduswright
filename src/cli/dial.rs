@@ -8,6 +8,7 @@ use clap::Args;
 use super::{parse_point, point, substyle_words};
 use crate::angle;
 use crate::error::{Error, Result};
+use crate::export;
 use crate::layout;
 use crate::read;
 use crate::spec::Design;
@@ -214,6 +215,32 @@ pub(super) fn read_command(a: &ReadArgs, out: &mut dyn Write) -> Result<()> {
             "on {date} the clocks say {}",
             time::format_time(*clock)
         )?;
+    }
+    Ok(())
+}
+
+#[derive(Args)]
+pub(super) struct ExportArgs {
+    /// The dial's spec, a TOML file
+    spec: PathBuf,
+    /// The format to write: csv
+    #[arg(long, default_value = "csv")]
+    format: String,
+    /// Write here instead of to standard output
+    #[arg(short, long)]
+    output: Option<PathBuf>,
+}
+
+pub(super) fn export_command(a: &ExportArgs, out: &mut dyn Write) -> Result<()> {
+    let design = Design::load(&a.spec)?;
+    let plan = layout::lay_out(&design);
+    let text = match a.format.as_str() {
+        "csv" => export::csv(&plan),
+        other => return Err(Error::option("--format", format!("{other:?} is not csv"))),
+    };
+    match &a.output {
+        Some(path) => std::fs::write(path, text).map_err(|e| Error::file(path, e))?,
+        None => out.write_all(text.as_bytes())?,
     }
     Ok(())
 }

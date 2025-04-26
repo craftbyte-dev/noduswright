@@ -14,6 +14,7 @@ pub mod curves;
 pub mod decline;
 pub mod dial;
 pub mod error;
+pub mod export;
 pub mod face;
 pub mod geom;
 pub mod hours;

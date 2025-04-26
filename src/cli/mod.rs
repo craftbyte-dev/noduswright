@@ -50,6 +50,8 @@ enum Command {
     Svg(dial::SvgArgs),
     /// Read the time from where a shadow falls on a dial
     Read(dial::ReadArgs),
+    /// Write every point of a dial as data
+    Export(dial::ExportArgs),
     /// Lay out an analemmatic dial on the ground
     Analemmatic(ground::AnalemmaticArgs),
     /// Lay out a shepherd's pillar dial
@@ -112,6 +114,7 @@ where
         Command::Layout(a) => dial::layout(&a, out),
         Command::Svg(a) => dial::svg(&a, out),
         Command::Read(a) => dial::read_command(&a, out),
+        Command::Export(a) => dial::export_command(&a, out),
         Command::Analemmatic(a) => ground::analemmatic(&a, out),
         Command::Shepherd(a) => ground::shepherd(&a, out),
     };

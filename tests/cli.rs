@@ -680,3 +680,26 @@ fn shepherd_names_the_bad_size() {
     ]);
     assert!(r.err.starts_with("noduswright: --lat: "));
 }
+
+#[test]
+fn export_as_csv() {
+    let r = run(&["export", "tests/testdata/porch.toml"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    assert!(r
+        .out
+        .starts_with("kind,label,piece,point,x,y\nfoot,,0,0,300.0000,380.0000\n"));
+    let dir = std::env::temp_dir().join(format!("noduswright-export-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("porch.csv");
+    let r = run(&[
+        "export",
+        "tests/testdata/porch.toml",
+        "-o",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(r.code, cli::OK);
+    assert!(std::fs::read_to_string(&path).unwrap().lines().count() > 300);
+    std::fs::remove_dir_all(&dir).unwrap();
+    let r = run(&["export", "--format", "xls", "tests/testdata/porch.toml"]);
+    assert_eq!(r.err, "noduswright: --format: \"xls\" is not csv\n");
+}
