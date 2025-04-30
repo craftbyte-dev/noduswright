@@ -73,3 +73,86 @@ pub fn csv(plan: &Layout) -> String {
     }
     s
 }
+
+/// A coordinate pair rounded to four decimals.
+fn pair(p: crate::geom::Vec2) -> serde_json::Value {
+    let r = |v: f64| {
+        let v = (v * 1e4).round() / 1e4;
+        if v == 0.0 {
+            0.0
+        } else {
+            v
+        }
+    };
+    serde_json::json!([r(p.x), r(p.y)])
+}
+
+fn pieces(lines: &[crate::curves::Polyline]) -> serde_json::Value {
+    lines
+        .iter()
+        .map(|l| l.iter().map(|p| pair(*p)).collect::<Vec<_>>())
+        .collect()
+}
+
+/// The whole layout as one JSON document, the lines grouped by kind.
+pub fn json(plan: &Layout) -> String {
+    use crate::face::Face;
+    use serde_json::json;
+    let face = match &plan.face {
+        Face::Rectangle { width, height } => {
+            json!({"shape": "rectangle", "width": width, "height": height})
+        }
+        Face::Circle { centre, radius } => {
+            json!({"shape": "circle", "centre": pair(*centre), "radius": radius})
+        }
+        Face::Polygon(pts) => {
+            json!({"shape": "polygon", "points": pts.iter().map(|p| pair(*p)).collect::<Vec<_>>()})
+        }
+    };
+    let hours: Vec<serde_json::Value> = plan
+        .hours
+        .iter()
+        .map(|h| {
+            json!({
+                "time": h.time,
+                "label": h.label,
+                "numeral": h.numeral,
+                "pieces": h.pieces.iter().map(|s| json!([pair(s.a), pair(s.b)])).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let dates: Vec<serde_json::Value> = plan
+        .curves
+        .iter()
+        .map(|c| {
+            json!({
+                "label": c.label,
+                "declination": (c.declination * 1e4).round() / 1e4,
+                "pieces": pieces(&c.pieces),
+            })
+        })
+        .collect();
+    let mean: Vec<serde_json::Value> = plan
+        .mean
+        .iter()
+        .map(|m| json!({"time": m.time, "label": m.label, "pieces": pieces(&m.pieces)}))
+        .collect();
+    let counted: Vec<serde_json::Value> = plan
+        .counted
+        .iter()
+        .map(|c| json!({"count": c.count.name(), "hour": c.hour, "pieces": pieces(&c.pieces)}))
+        .collect();
+    let doc = json!({
+        "name": plan.name,
+        "face": face,
+        "foot": pair(plan.foot),
+        "centre": plan.centre.map(pair),
+        "hours": hours,
+        "dates": dates,
+        "mean": mean,
+        "counted": counted,
+    });
+    let mut text = serde_json::to_string_pretty(&doc).unwrap_or_default();
+    text.push('\n');
+    text
+}

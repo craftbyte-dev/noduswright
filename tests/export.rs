@@ -70,3 +70,56 @@ fn dated_lines_carry_their_date() {
     let out = export::csv(&plan);
     assert!(out.contains("\ndate,2025-05-01,0,0,"));
 }
+
+fn doc(text: &str) -> serde_json::Value {
+    let plan = layout::lay_out(&Design::parse(text).unwrap());
+    serde_json::from_str(&export::json(&plan)).unwrap()
+}
+
+#[test]
+fn json_of_the_porch() {
+    let d = doc(PORCH);
+    assert_eq!(d["name"], "South porch");
+    assert_eq!(
+        d["face"],
+        serde_json::json!({"shape": "rectangle", "width": 600.0, "height": 450.0})
+    );
+    assert_eq!(d["foot"], serde_json::json!([300.0, 380.0]));
+    assert!(d["centre"].is_null());
+    let hours = d["hours"].as_array().unwrap();
+    assert_eq!(hours.len(), 13);
+    assert_eq!(hours[0]["label"], "6");
+    assert_eq!(hours[0]["numeral"], "6");
+    assert_eq!(hours[0]["pieces"].as_array().unwrap().len(), 0);
+    let noon = &hours[6];
+    assert_eq!(noon["time"], 12.0);
+    let seg = noon["pieces"][0].as_array().unwrap();
+    assert_eq!(seg[0][0], seg[1][0]);
+    let dates = d["dates"].as_array().unwrap();
+    assert_eq!(dates.len(), 3);
+    assert_eq!(dates[1]["declination"], 0.0);
+    assert_eq!(dates[0]["pieces"][0].as_array().unwrap().len(), 94);
+    assert!(d["mean"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn json_of_other_faces_and_lines() {
+    let round = include_str!("testdata/garden.toml").replace(
+        "shape = \"rectangle\"\nwidth = 400\nheight = 400",
+        "shape = \"circle\"\ncentre = [200, 200]\nradius = 200",
+    );
+    let d = doc(&round);
+    assert_eq!(d["face"]["shape"], "circle");
+    assert_eq!(d["face"]["centre"], serde_json::json!([200.0, 200.0]));
+    assert_eq!(d["mean"].as_array().unwrap().len(), 3);
+    assert!(d["centre"].is_array());
+    let tri = PORCH.replace(
+        "shape = \"rectangle\"\nwidth = 600\nheight = 450",
+        "shape = \"polygon\"\npoints = [[0, 0], [600, 0], [300, 450]]",
+    );
+    assert_eq!(doc(&tri)["face"]["points"].as_array().unwrap().len(), 3);
+    let it = doc(include_str!("testdata/italian.toml"));
+    let counted = it["counted"].as_array().unwrap();
+    assert_eq!(counted[0]["count"], "italian");
+    assert_eq!(counted[0]["hour"], 15);
+}

@@ -701,5 +701,14 @@ fn export_as_csv() {
     assert!(std::fs::read_to_string(&path).unwrap().lines().count() > 300);
     std::fs::remove_dir_all(&dir).unwrap();
     let r = run(&["export", "--format", "xls", "tests/testdata/porch.toml"]);
-    assert_eq!(r.err, "noduswright: --format: \"xls\" is not csv\n");
+    assert_eq!(r.err, "noduswright: --format: \"xls\" is not csv or json\n");
+}
+
+#[test]
+fn export_as_json() {
+    let r = run(&["export", "--format", "json", "tests/testdata/porch.toml"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    let doc: serde_json::Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!(doc["name"], "South porch");
+    assert_eq!(doc["face"]["shape"], "rectangle");
 }
