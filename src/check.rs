@@ -1,0 +1,154 @@
+//! Looking a design over before anything is cut.
+//!
+//! These are the questions an experienced dial maker asks of a drawing:
+//! does every line asked for appear, is the gnomon the right size for the
+//! face, will the numbers crowd, and is the face worth putting a dial on.
+
+use std::fmt;
+
+use crate::hours;
+use crate::layout::Layout;
+use crate::spec::{Design, Lines};
+
+/// How much an issue matters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    /// Something asked for will not be on the dial, or will be wrong.
+    Warning,
+    /// Worth knowing, but the dial is sound.
+    Note,
+}
+
+/// One thing found.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Issue {
+    pub level: Level,
+    pub message: String,
+}
+
+impl fmt::Display for Issue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let level = match self.level {
+            Level::Warning => "warning",
+            Level::Note => "note",
+        };
+        write!(f, "{level}: {}", self.message)
+    }
+}
+
+/// Hour lines closer than this many degrees at the centre crowd their
+/// numbers.
+pub const CROWDED: f64 = 4.0;
+
+/// A style lower than this many degrees spreads the hour lines a long way.
+pub const LOW_STYLE: f64 = 10.0;
+
+/// Looks a design and its layout over.
+pub fn check(design: &Design, plan: &Layout) -> Vec<Issue> {
+    let mut out = Vec::new();
+    let mut warn = |m: String| {
+        out.push(Issue {
+            level: Level::Warning,
+            message: m,
+        })
+    };
+    let dial = design.dial();
+    let eps = design.obliquity();
+
+    if !plan.face.contains(dial.gnomon.foot) {
+        warn("the foot of the gnomon is off the face".into());
+    }
+    for h in &plan.hours {
+        if !h.pieces.is_empty() {
+            continue;
+        }
+        let ha = hours::hour_angle_of(h.time);
+        if hours::lit_declinations(&dial, ha, -eps, eps).is_none() {
+            warn(format!("{} is never lit on this face", h.label));
+        } else {
+            warn(format!("{} is lit but misses the face", h.label));
+        }
+    }
+    for c in &plan.curves {
+        if c.pieces.is_empty() {
+            // which line runs off first depends on the plane: the winter
+            // line on a level dial, the summer line on a south wall
+            warn(format!(
+                "the {} line misses the face: the gnomon may be too tall for it",
+                c.label
+            ));
+        }
+    }
+    for m in &plan.mean {
+        if m.pieces.is_empty() {
+            warn(format!(
+                "the mean time line for {} misses the face",
+                m.label
+            ));
+        }
+    }
+    for c in &plan.counted {
+        if c.pieces.is_empty() {
+            warn(format!(
+                "{} hour {} misses the face",
+                c.count.name(),
+                c.hour
+            ));
+        }
+    }
+
+    let mut notes = Vec::new();
+    let pol = dial.polar();
+    if pol.style_height < LOW_STYLE {
+        notes.push(format!(
+            "the style stands only {:.1}° off the face, so the hour lines spread far apart",
+            pol.style_height
+        ));
+    }
+    if let Some(c) = dial.centre() {
+        // crowding is judged where the lines meet, at the centre
+        let mut drawn: Vec<(&str, f64)> = plan
+            .hours
+            .iter()
+            .filter_map(|h| {
+                let s = h.pieces.first()?;
+                let far = if s.a.dist(c) > s.b.dist(c) { s.a } else { s.b };
+                Some((h.label.as_str(), (far - c).heading()))
+            })
+            .collect();
+        drawn.dedup_by(|b, a| a.0 == b.0);
+        for w in drawn.windows(2) {
+            let gap = crate::angle::difference(w[0].1, w[1].1);
+            if gap < CROWDED {
+                notes.push(format!(
+                    "the lines for {} and {} are only {gap:.1}° apart",
+                    w[0].0, w[1].0
+                ));
+            }
+        }
+    }
+    let lit_hours = (0..96)
+        .filter(|k| {
+            let ha = -180.0 + 3.75 * *k as f64;
+            dial.shadow_at(0.0, ha).is_some()
+        })
+        .count() as f64
+        / 4.0;
+    if lit_hours < 4.0 {
+        notes.push(format!(
+            "the face is lit for only {lit_hours:.1} hours at the equinoxes"
+        ));
+    }
+    let asks_for_hours = design
+        .lines
+        .iter()
+        .any(|l| matches!(l, Lines::Hours { .. } | Lines::Mean { .. }));
+    if !asks_for_hours {
+        notes.push("no hour lines are asked for".into());
+    }
+    out.extend(notes.into_iter().map(|m| Issue {
+        level: Level::Note,
+        message: m,
+    }));
+    out
+}

@@ -250,3 +250,36 @@ pub(super) fn export_command(a: &ExportArgs, out: &mut dyn Write) -> Result<()> 
     }
     Ok(())
 }
+
+#[derive(Args)]
+pub(super) struct CheckArgs {
+    /// The dial's spec, a TOML file
+    spec: PathBuf,
+}
+
+/// Prints what the check found; the run fails when there are warnings.
+pub(super) fn check_command(a: &CheckArgs, out: &mut dyn Write) -> Result<bool> {
+    let design = Design::load(&a.spec)?;
+    let plan = layout::lay_out(&design);
+    let found = crate::check::check(&design, &plan);
+    for issue in &found {
+        writeln!(out, "{issue}")?;
+    }
+    let warnings = found
+        .iter()
+        .filter(|i| i.level == crate::check::Level::Warning)
+        .count();
+    if found.is_empty() {
+        writeln!(out, "{}: nothing to report", design.name)?;
+    } else {
+        writeln!(
+            out,
+            "{}: {warnings} warning{}, {} note{}",
+            design.name,
+            if warnings == 1 { "" } else { "s" },
+            found.len() - warnings,
+            if found.len() - warnings == 1 { "" } else { "s" }
+        )?;
+    }
+    Ok(warnings == 0)
+}

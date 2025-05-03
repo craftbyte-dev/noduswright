@@ -712,3 +712,24 @@ fn export_as_json() {
     assert_eq!(doc["name"], "South porch");
     assert_eq!(doc["face"]["shape"], "rectangle");
 }
+
+#[test]
+fn check_reports_and_sets_the_exit_code() {
+    let r = run(&["check", "tests/testdata/porch.toml"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    assert!(r.out.starts_with("warning: 6 is never lit on this face\n"));
+    assert!(
+        r.out.ends_with("South porch: 4 warnings, 0 notes\n"),
+        "{}",
+        r.out
+    );
+    let r = run(&["check", "tests/testdata/garden.toml"]);
+    assert_eq!(r.code, cli::OK, "{}", r.out);
+    assert_eq!(r.out, "Garden noon mark: nothing to report\n");
+    let r = run(&["check", "tests/testdata/italian.toml"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    assert!(r
+        .out
+        .contains("warning: babylonian hour 11 misses the face\n"));
+    assert!(r.out.ends_with("1 warning, 1 note\n"), "{}", r.out);
+}

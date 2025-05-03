@@ -7,6 +7,7 @@
 pub mod analemma;
 pub mod analemmatic;
 pub mod angle;
+pub mod check;
 pub mod cli;
 pub mod coord;
 pub mod counted;

@@ -52,6 +52,8 @@ enum Command {
     Read(dial::ReadArgs),
     /// Write every point of a dial as data
     Export(dial::ExportArgs),
+    /// Look a dial's spec over for lines that will not show
+    Check(dial::CheckArgs),
     /// Lay out an analemmatic dial on the ground
     Analemmatic(ground::AnalemmaticArgs),
     /// Lay out a shepherd's pillar dial
@@ -106,20 +108,15 @@ where
             };
         }
     };
+    // every command but check succeeds or fails outright; check can run
+    // and still find warnings
     let result = match cli.command {
-        Command::Sun(a) => site::sun(&a, out),
-        Command::Plane(a) => site::plane(&a, out),
-        Command::Decline(a) => site::decline_command(&a, out),
-        Command::Table(a) => site::table(&a, out),
-        Command::Layout(a) => dial::layout(&a, out),
-        Command::Svg(a) => dial::svg(&a, out),
-        Command::Read(a) => dial::read_command(&a, out),
-        Command::Export(a) => dial::export_command(&a, out),
-        Command::Analemmatic(a) => ground::analemmatic(&a, out),
-        Command::Shepherd(a) => ground::shepherd(&a, out),
+        Command::Check(a) => dial::check_command(&a, out),
+        other => dispatch(other, out).map(|()| true),
     };
     match result {
-        Ok(()) => OK,
+        Ok(true) => OK,
+        Ok(false) => PROBLEMS,
         Err(e) => {
             let _ = writeln!(err, "noduswright: {e}");
             PROBLEMS
@@ -172,4 +169,20 @@ pub(super) fn parse_point(s: &str) -> Option<Vec2> {
     let x: f64 = x.trim().parse().ok()?;
     let y: f64 = y.trim().parse().ok()?;
     (x.is_finite() && y.is_finite()).then(|| Vec2::new(x, y))
+}
+
+fn dispatch(command: Command, out: &mut dyn Write) -> Result<()> {
+    match command {
+        Command::Sun(a) => site::sun(&a, out),
+        Command::Plane(a) => site::plane(&a, out),
+        Command::Decline(a) => site::decline_command(&a, out),
+        Command::Table(a) => site::table(&a, out),
+        Command::Layout(a) => dial::layout(&a, out),
+        Command::Svg(a) => dial::svg(&a, out),
+        Command::Read(a) => dial::read_command(&a, out),
+        Command::Export(a) => dial::export_command(&a, out),
+        Command::Analemmatic(a) => ground::analemmatic(&a, out),
+        Command::Shepherd(a) => ground::shepherd(&a, out),
+        Command::Check(a) => dial::check_command(&a, out).map(|_| ()),
+    }
 }
