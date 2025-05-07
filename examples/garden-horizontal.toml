@@ -1,0 +1,38 @@
+# A round bronze horizontal dial for a garden in Bristol, with the hour
+# lines running from the centre as a plate gnomon throws them, the zodiac
+# lines for the nodus on the gnomon's edge, and the noon figure of eight
+# for setting a watch.
+name = "Garden dial"
+year = 2025
+
+[place]
+latitude = "51 27 N"
+longitude = "2 35 W"
+zone = 0
+
+[plane]
+tilt = 0
+
+[gnomon]
+foot = [150, 130]
+height = 40
+
+[face]
+shape = "circle"
+centre = [150, 150]
+radius = 150
+
+[[lines]]
+kind = "hours"
+from = "05:00"
+to = "19:00"
+extent = "style"
+
+[[lines]]
+kind = "declinations"
+set = "zodiac"
+
+[[lines]]
+kind = "mean"
+from = "12:00"
+to = "12:00"

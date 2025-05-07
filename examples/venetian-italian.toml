@@ -1,0 +1,41 @@
+# A frescoed wall in Venice counting the Italian hours from sunset, with the
+# Babylonian hours from sunrise beside them, between the solstice lines.
+name = "Venetian wall"
+year = 2025
+
+[place]
+latitude = 45.44
+longitude = 12.33
+zone = 1
+
+[plane]
+facing = 175
+tilt = 90
+
+[gnomon]
+foot = [500, 650]
+height = 140
+
+[face]
+shape = "rectangle"
+width = 1000
+height = 760
+
+[[lines]]
+kind = "italian"
+from = 15
+to = 23
+
+[[lines]]
+kind = "babylonian"
+from = 2
+to = 9
+
+[[lines]]
+kind = "hours"
+from = "12:00"
+to = "12:00"
+
+[[lines]]
+kind = "declinations"
+set = "solstices"

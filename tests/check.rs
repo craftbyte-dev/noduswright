@@ -89,9 +89,16 @@ fn crowded_hour_lines() {
         extent = "style"
         "#;
     let found = issues(crowd);
-    assert!(
-        found.contains(&"note: the lines for 11 and 11:15 are only 3.0° apart".to_string()),
-        "{found:?}"
+    // on a face 200 across the numbers need 8 of room, and quarter hours
+    // round noon are 6 apart where they would be written
+    assert_eq!(found.len(), 8, "{found:?}");
+    assert_eq!(
+        found[0],
+        "note: the numbers for 11 and 11:15 would be only 6.3 apart"
+    );
+    assert_eq!(
+        found[4],
+        "note: the numbers for 12 and 12:15 would be only 6.0 apart"
     );
 }
 

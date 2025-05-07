@@ -36,9 +36,9 @@ impl fmt::Display for Issue {
     }
 }
 
-/// Hour lines closer than this many degrees at the centre crowd their
-/// numbers.
-pub const CROWDED: f64 = 4.0;
+/// Hour lines whose outer ends are closer than the face's size divided by
+/// this crowd their numbers.
+pub const CROWDED: f64 = 25.0;
 
 /// A style lower than this many degrees spreads the hour lines a long way.
 pub const LOW_STYLE: f64 = 10.0;
@@ -105,26 +105,31 @@ pub fn check(design: &Design, plan: &Layout) -> Vec<Issue> {
             pol.style_height
         ));
     }
-    if let Some(c) = dial.centre() {
-        // crowding is judged where the lines meet, at the centre
-        let mut drawn: Vec<(&str, f64)> = plan
-            .hours
-            .iter()
-            .filter_map(|h| {
-                let s = h.pieces.first()?;
-                let far = if s.a.dist(c) > s.b.dist(c) { s.a } else { s.b };
-                Some((h.label.as_str(), (far - c).heading()))
-            })
-            .collect();
-        drawn.dedup_by(|b, a| a.0 == b.0);
-        for w in drawn.windows(2) {
-            let gap = crate::angle::difference(w[0].1, w[1].1);
-            if gap < CROWDED {
-                notes.push(format!(
-                    "the lines for {} and {} are only {gap:.1}° apart",
-                    w[0].0, w[1].0
-                ));
-            }
+    // crowding is judged where the numbers go, at the outer ends of the
+    // lines, against the room a figure needs on this size of face
+    let (lo, hi) = plan.face.bounds();
+    let room = (hi.x - lo.x).max(hi.y - lo.y) / CROWDED;
+    let ends: Vec<(&str, crate::geom::Vec2)> = plan
+        .hours
+        .iter()
+        .filter_map(|h| {
+            let s = h.pieces.first()?;
+            let foot = plan.foot;
+            let far = if s.a.dist(foot) > s.b.dist(foot) {
+                s.a
+            } else {
+                s.b
+            };
+            Some((h.label.as_str(), far))
+        })
+        .collect();
+    for w in ends.windows(2) {
+        let gap = w[0].1.dist(w[1].1);
+        if gap < room {
+            notes.push(format!(
+                "the numbers for {} and {} would be only {gap:.1} apart",
+                w[0].0, w[1].0
+            ));
         }
     }
     let lit_hours = (0..96)

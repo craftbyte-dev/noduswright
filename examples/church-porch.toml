@@ -1,0 +1,43 @@
+# A slate over a church porch in Cambridgeshire. The wall was found to face
+# 200.5 degrees with the board and pin method, so the dial declines 20.5
+# degrees west and keeps the afternoon better than the morning.
+name = "Church porch"
+year = 2025
+
+[place]
+latitude = "52 12 N"
+longitude = "0 7 E"
+zone = "+00:00"
+
+[plane]
+facing = 200.5
+tilt = 90
+
+[gnomon]
+foot = [300, 400]
+height = 90
+
+[face]
+shape = "rectangle"
+width = 600
+height = 450
+
+[numerals]
+style = "roman"
+clock = 12
+
+[[lines]]
+kind = "hours"
+from = "09:00"
+to = "17:00"
+every = 60
+
+[[lines]]
+kind = "hours"
+from = "09:30"
+to = "16:30"
+every = 60
+
+[[lines]]
+kind = "declinations"
+set = "solstices"

@@ -1,0 +1,33 @@
+# A polar dial at 40 degrees north: the face is tilted up at the latitude so
+# it lies parallel to the earth's axis, and the hour lines run parallel,
+# spaced by the tangent of the hour angle.
+name = "Polar dial"
+year = 2025
+
+[place]
+latitude = 40
+longitude = -3.7
+zone = 1
+
+[plane]
+facing = 180
+tilt = 40
+
+[gnomon]
+foot = [300, 150]
+height = 100
+
+[face]
+shape = "rectangle"
+width = 600
+height = 300
+
+[[lines]]
+kind = "hours"
+from = "08:00"
+to = "16:00"
+extent = "style"
+
+[[lines]]
+kind = "declinations"
+set = "solstices"

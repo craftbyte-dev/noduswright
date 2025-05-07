@@ -1,0 +1,31 @@
+# A north facing wall in Sydney, where the sun at noon is in the north and
+# the afternoon hours fall on the left of the dial.
+name = "Sydney courtyard"
+year = 2025
+
+[place]
+latitude = "33 52 S"
+longitude = "151 13 E"
+zone = 10
+
+[plane]
+facing = 10
+tilt = 90
+
+[gnomon]
+foot = [400, 520]
+height = 110
+
+[face]
+shape = "rectangle"
+width = 800
+height = 600
+
+[[lines]]
+kind = "hours"
+from = "08:00"
+to = "16:00"
+
+[[lines]]
+kind = "declinations"
+set = "solstices"

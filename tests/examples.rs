@@ -1,0 +1,130 @@
+//! Every example dial is laid out, drawn and checked, and every point of it
+//! is tested against the sun that would throw it.
+
+mod common;
+
+use std::path::PathBuf;
+
+use common::close;
+use noduswright::check::{self, Level};
+use noduswright::geom::Vec2;
+use noduswright::layout;
+use noduswright::sky;
+use noduswright::spec::Design;
+use noduswright::svg;
+
+fn examples() -> Vec<PathBuf> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples");
+    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+        .collect();
+    found.sort();
+    found
+}
+
+fn sun_for(d: &Design, p: Vec2) -> (f64, f64) {
+    let dial = d.dial();
+    sky::equatorial(dial.latitude, dial.nodus() - dial.plane.from_face(p, 0.0))
+}
+
+#[test]
+fn there_are_six_examples() {
+    let names: Vec<String> = examples()
+        .iter()
+        .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "church-porch",
+            "garden-horizontal",
+            "polar-dial",
+            "reclining-slate",
+            "sydney-north-wall",
+            "venetian-italian"
+        ]
+    );
+}
+
+#[test]
+fn every_example_checks_clean() {
+    for path in examples() {
+        let d = Design::load(&path).unwrap();
+        let plan = layout::lay_out(&d);
+        let warnings: Vec<String> = check::check(&d, &plan)
+            .into_iter()
+            .filter(|i| i.level == Level::Warning)
+            .map(|i| i.to_string())
+            .collect();
+        assert!(warnings.is_empty(), "{}: {warnings:?}", path.display());
+    }
+}
+
+#[test]
+fn every_hour_line_point_is_at_its_hour() {
+    for path in examples() {
+        let d = Design::load(&path).unwrap();
+        let plan = layout::lay_out(&d);
+        for h in &plan.hours {
+            for seg in &h.pieces {
+                for p in [seg.a, seg.b, seg.midpoint()] {
+                    // the centre of a dial belongs to every hour
+                    if plan.centre.is_some_and(|c| c.dist(p) < 1e-6) {
+                        continue;
+                    }
+                    let (_, ha) = sun_for(&d, p);
+                    let want = 15.0 * (h.time - 12.0);
+                    close(
+                        &format!("{} {}", path.display(), h.label),
+                        noduswright::angle::signed(ha - want),
+                        0.0,
+                        1e-6,
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn every_date_line_point_is_at_its_declination() {
+    for path in examples() {
+        let d = Design::load(&path).unwrap();
+        let plan = layout::lay_out(&d);
+        for c in &plan.curves {
+            for p in c.pieces.iter().flatten() {
+                close(
+                    &format!("{} {}", path.display(), c.label),
+                    sun_for(&d, *p).0,
+                    c.declination,
+                    1e-3,
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn every_example_draws() {
+    for path in examples() {
+        let d = Design::load(&path).unwrap();
+        let s = svg::render(&layout::lay_out(&d), &svg::Options::default());
+        assert!(s.starts_with("<svg "), "{}", path.display());
+        assert!(s.contains(&format!("<title>{}</title>", svg::escape(&d.name))));
+        assert!(s.matches("<line ").count() + s.matches("<polyline ").count() > 3);
+    }
+}
+
+#[test]
+fn the_southern_wall_has_its_afternoon_on_the_left() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/sydney-north-wall.toml");
+    let d = Design::load(&path).unwrap();
+    let plan = layout::lay_out(&d);
+    let x_at = |label: &str| {
+        let h = plan.hours.iter().find(|h| h.label == label).unwrap();
+        h.pieces[0].midpoint().x
+    };
+    assert!(x_at("15") < x_at("12") && x_at("12") < x_at("9"));
+}

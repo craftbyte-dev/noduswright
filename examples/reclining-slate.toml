@@ -1,0 +1,31 @@
+# A slate set into a gentle bank, reclining 70 degrees from upright and
+# facing a little east of south.
+name = "Bank slate"
+year = 2025
+
+[place]
+latitude = 54.6
+longitude = -5.9
+zone = 0
+
+[plane]
+facing = 160
+tilt = 20
+
+[gnomon]
+foot = [250, 250]
+height = 70
+
+[face]
+shape = "polygon"
+points = [[0, 0], [500, 0], [500, 380], [250, 470], [0, 380]]
+
+[[lines]]
+kind = "hours"
+from = "06:00"
+to = "17:00"
+every = 60
+
+[[lines]]
+kind = "declinations"
+set = "solstices"
