@@ -94,13 +94,20 @@ fn every_date_line_point_is_at_its_declination() {
         let d = Design::load(&path).unwrap();
         let plan = layout::lay_out(&d);
         for c in &plan.curves {
-            for p in c.pieces.iter().flatten() {
-                close(
-                    &format!("{} {}", path.display(), c.label),
-                    sun_for(&d, *p).0,
-                    c.declination,
-                    1e-3,
-                );
+            for piece in &c.pieces {
+                let last = piece.len() - 1;
+                for (k, p) in piece.iter().enumerate() {
+                    // points inside a piece are samples of the true curve;
+                    // the two ends were cut by the face from a chord, which
+                    // strays from the curve by up to the drawing tolerance
+                    let tol = if k == 0 || k == last { 5e-3 } else { 1e-6 };
+                    close(
+                        &format!("{} {}", path.display(), c.label),
+                        sun_for(&d, *p).0,
+                        c.declination,
+                        tol,
+                    );
+                }
             }
         }
     }

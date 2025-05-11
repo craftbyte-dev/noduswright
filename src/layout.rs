@@ -63,8 +63,13 @@ pub struct Layout {
     pub counted: Vec<CountedMark>,
 }
 
-/// Degrees of hour angle between samples of a declination line.
-pub const STEP: f64 = 1.0;
+/// Degrees of hour angle between the first samples of a declination line,
+/// before the bends are filled in.
+pub const STEP: f64 = 5.0;
+
+/// How far a drawn curve may stray from the true one, as a part of the
+/// size of the face: a tenth of a millimetre on a dial half a metre across.
+pub const TOLERANCE: f64 = 2e-4;
 
 /// The label of an apparent time on a dial: the hour alone on the hour, and
 /// hours and minutes between.
@@ -84,6 +89,8 @@ pub fn lay_out(design: &Design) -> Layout {
     // nothing beyond the furthest corner of the face can show on it
     let reach = face.furthest_from(dial.gnomon.foot) * 1.01 + dial.gnomon.height * 0.01;
     let eps = design.obliquity();
+    let (lo, hi) = face.bounds();
+    let tol = (hi.x - lo.x).max(hi.y - lo.y) * TOLERANCE;
     let mut hours_out = Vec::new();
     let mut curves_out = Vec::new();
     let mut mean_out = Vec::new();
@@ -145,7 +152,7 @@ pub fn lay_out(design: &Design) -> Layout {
             }
             Lines::Declinations(named) => {
                 for n in named {
-                    let pieces = curves::declination_line(&dial, n.declination, STEP, reach)
+                    let pieces = curves::declination_line(&dial, n.declination, STEP, tol, reach)
                         .iter()
                         .flat_map(|p| face.clip_polyline(p))
                         .collect();

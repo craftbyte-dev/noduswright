@@ -185,7 +185,7 @@ fn layout_of_the_porch() {
     );
     assert!(lines.contains(&"6       not on the face"));
     assert!(lines.contains(&"12      (255.1, 347.2)  (255.1, 146.6)"));
-    assert!(lines.contains(&"summer solstice     23.44°  94 points"));
+    assert!(lines.contains(&"summer solstice     23.44°  39 points"));
 }
 
 #[test]
@@ -698,7 +698,7 @@ fn export_as_csv() {
         path.to_str().unwrap(),
     ]);
     assert_eq!(r.code, cli::OK);
-    assert!(std::fs::read_to_string(&path).unwrap().lines().count() > 300);
+    assert!(std::fs::read_to_string(&path).unwrap().lines().count() > 100);
     std::fs::remove_dir_all(&dir).unwrap();
     let r = run(&["export", "--format", "xls", "tests/testdata/porch.toml"]);
     assert_eq!(r.err, "noduswright: --format: \"xls\" is not csv or json\n");

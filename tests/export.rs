@@ -33,7 +33,7 @@ fn the_porch_as_rows() {
     let noon: Vec<&&Vec<String>> = hours.iter().filter(|row| row[1] == "12").collect();
     assert_eq!(noon[0][4], noon[1][4], "the noon line is upright");
     let dates = r.iter().filter(|row| row[0] == "date").count();
-    assert_eq!(dates, 94 + 131 + 112);
+    assert_eq!(dates, 39 + 28 + 25);
     // every row has six fields
     assert!(r.iter().all(|row| row.len() == 6));
 }
@@ -98,7 +98,7 @@ fn json_of_the_porch() {
     let dates = d["dates"].as_array().unwrap();
     assert_eq!(dates.len(), 3);
     assert_eq!(dates[1]["declination"], 0.0);
-    assert_eq!(dates[0]["pieces"][0].as_array().unwrap().len(), 94);
+    assert_eq!(dates[0]["pieces"][0].as_array().unwrap().len(), 39);
     assert!(d["mean"].as_array().unwrap().is_empty());
 }
 

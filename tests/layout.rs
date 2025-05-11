@@ -82,11 +82,15 @@ fn curves_follow_their_declination() {
     assert_eq!(plan.curves.len(), 3);
     for c in &plan.curves {
         assert_eq!(c.pieces.len(), 1, "{}", c.label);
-        for p in &c.pieces[0] {
+        let piece = &c.pieces[0];
+        for (k, p) in piece.iter().enumerate() {
             assert!(plan.face.contains(*p));
             // the ends cut by the face lie on a chord between two samples,
-            // a whisker off the true curve
-            close(&c.label, sun_for(&d, *p).0, c.declination, 1e-3);
+            // within the drawing tolerance of the true curve; the rest are
+            // on it
+            let end = k == 0 || k == piece.len() - 1;
+            let tol = if end { 5e-3 } else { 1e-6 };
+            close(&c.label, sun_for(&d, *p).0, c.declination, tol);
         }
     }
 }
