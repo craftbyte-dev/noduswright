@@ -283,3 +283,44 @@ pub(super) fn check_command(a: &CheckArgs, out: &mut dyn Write) -> Result<bool> 
     }
     Ok(warnings == 0)
 }
+
+#[derive(Args)]
+pub(super) struct GnomonArgs {
+    /// The dial's spec, a TOML file
+    spec: PathBuf,
+    /// Also draw the plate flat as SVG into this file
+    #[arg(long)]
+    svg: Option<PathBuf>,
+}
+
+pub(super) fn gnomon_command(a: &GnomonArgs, out: &mut dyn Write) -> Result<()> {
+    let design = Design::load(&a.spec)?;
+    let plate = crate::gnomon::plate(&design);
+    writeln!(out, "{}: gnomon plate", design.name)?;
+    writeln!(out, "style height {:.2}°", plate.style_height)?;
+    let base = plate.base.len();
+    writeln!(
+        out,
+        "base {base:.1} along the substyle from {} to the foot at {}",
+        point(plate.base.a),
+        point(plate.base.b)
+    )?;
+    let upright = plate.corners[2].y;
+    writeln!(out, "upright {upright:.1} at the foot, up to the nodus")?;
+    if plate.corners.len() == 4 {
+        writeln!(
+            out,
+            "cut at the edge of the face, where the style edge stands {:.1} high",
+            plate.corners[3].y
+        )?;
+    } else {
+        let edge = base.hypot(upright);
+        writeln!(out, "style edge {edge:.1} from the centre to the nodus")?;
+    }
+    if let Some(path) = &a.svg {
+        let text = draw::render_plate(&format!("{} gnomon", design.name), &plate.corners, "mm");
+        std::fs::write(path, text).map_err(|e| Error::file(path, e))?;
+        writeln!(out, "template written to {}", path.display())?;
+    }
+    Ok(())
+}

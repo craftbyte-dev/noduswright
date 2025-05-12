@@ -52,6 +52,8 @@ enum Command {
     Read(dial::ReadArgs),
     /// Write every point of a dial as data
     Export(dial::ExportArgs),
+    /// Set out the gnomon plate for a dial
+    Gnomon(dial::GnomonArgs),
     /// Look a dial's spec over for lines that will not show
     Check(dial::CheckArgs),
     /// Lay out an analemmatic dial on the ground
@@ -181,6 +183,7 @@ fn dispatch(command: Command, out: &mut dyn Write) -> Result<()> {
         Command::Svg(a) => dial::svg(&a, out),
         Command::Read(a) => dial::read_command(&a, out),
         Command::Export(a) => dial::export_command(&a, out),
+        Command::Gnomon(a) => dial::gnomon_command(&a, out),
         Command::Analemmatic(a) => ground::analemmatic(&a, out),
         Command::Shepherd(a) => ground::shepherd(&a, out),
         Command::Check(a) => dial::check_command(&a, out).map(|_| ()),

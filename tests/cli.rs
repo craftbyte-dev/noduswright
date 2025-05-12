@@ -733,3 +733,41 @@ fn check_reports_and_sets_the_exit_code() {
         .contains("warning: babylonian hour 11 misses the face\n"));
     assert!(r.out.ends_with("1 warning, 1 note\n"), "{}", r.out);
 }
+
+#[test]
+fn gnomon_plates() {
+    let r = run(&["gnomon", "tests/testdata/porch.toml"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    assert_eq!(
+        r.out,
+        "South porch: gnomon plate\n\
+         style height 35.04°\n\
+         base 72.5 along the substyle from (281.0, 450.0) to the foot at (300.0, 380.0)\n\
+         upright 120.0 at the foot, up to the nodus\n\
+         cut at the edge of the face, where the style edge stands 69.1 high\n"
+    );
+    let dir = std::env::temp_dir().join(format!("noduswright-plate-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("plate.svg");
+    let r = run(&[
+        "gnomon",
+        "tests/testdata/garden.toml",
+        "--svg",
+        path.to_str().unwrap(),
+    ]);
+    assert!(r
+        .out
+        .contains("style edge 102.3 from the centre to the nodus\n"));
+    let svg = std::fs::read_to_string(&path).unwrap();
+    assert!(svg.contains("<title>Garden noon mark gnomon</title>"));
+    // a triangle closed back on its first corner
+    let pts = svg
+        .split("points=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    assert_eq!(pts.split(' ').count(), 4);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

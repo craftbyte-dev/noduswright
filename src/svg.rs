@@ -441,3 +441,48 @@ pub fn render_pillar(
     s.push_str("</svg>\n");
     s
 }
+
+/// Draws a gnomon plate flat, at full size, base down, as a cutting
+/// template.
+pub fn render_plate(name: &str, corners: &[Vec2], units: &str) -> String {
+    let lo = Vec2::new(
+        corners.iter().map(|p| p.x).fold(f64::INFINITY, f64::min),
+        corners.iter().map(|p| p.y).fold(f64::INFINITY, f64::min),
+    );
+    let hi = Vec2::new(
+        corners
+            .iter()
+            .map(|p| p.x)
+            .fold(f64::NEG_INFINITY, f64::max),
+        corners
+            .iter()
+            .map(|p| p.y)
+            .fold(f64::NEG_INFINITY, f64::max),
+    );
+    let size = (hi.x - lo.x).max(hi.y - lo.y);
+    let margin = size * 0.05;
+    let canvas = Canvas { lo, hi, margin };
+    let (w, h) = (hi.x - lo.x + 2.0 * margin, hi.y - lo.y + 2.0 * margin);
+    let mut s = String::new();
+    let _ = writeln!(
+        s,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}{units}" height="{}{units}" viewBox="0 0 {} {}">"#,
+        num(w),
+        num(h),
+        num(w),
+        num(h)
+    );
+    let _ = writeln!(s, "<title>{}</title>", escape(name));
+    let mut ring = corners.to_vec();
+    if let Some(first) = corners.first() {
+        ring.push(*first);
+    }
+    let _ = writeln!(
+        s,
+        r#"<polyline class="plate" points="{}" fill="none" stroke="black" stroke-width="{}"/>"#,
+        canvas.points(&ring),
+        num(size / 300.0)
+    );
+    s.push_str("</svg>\n");
+    s
+}

@@ -18,6 +18,7 @@ pub mod error;
 pub mod export;
 pub mod face;
 pub mod geom;
+pub mod gnomon;
 pub mod hours;
 pub mod layout;
 pub mod numerals;
