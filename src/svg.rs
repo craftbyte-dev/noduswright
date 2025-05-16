@@ -183,6 +183,21 @@ pub fn render(plan: &Layout, opt: &Options) -> String {
         }),
     );
 
+    polylines(
+        &mut s,
+        &canvas,
+        &format!(
+            r#"<g class="sky" fill="none" stroke="grey" stroke-width="{thin}" stroke-dasharray="{} {}">"#,
+            num(size / 60.0),
+            num(size / 200.0)
+        ),
+        plan.sky.iter().flat_map(|c| {
+            c.pieces
+                .iter()
+                .map(|p| (format!(r#"data-sky="{}""#, escape(&c.label)), p.as_slice()))
+        }),
+    );
+
     if plan.hours.iter().any(|h| !h.pieces.is_empty()) {
         let _ = writeln!(
             s,

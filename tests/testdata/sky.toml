@@ -1,0 +1,32 @@
+name = "Garden altitude dial"
+
+[place]
+latitude = 52
+
+[plane]
+tilt = 0
+
+[gnomon]
+foot = [300, 300]
+height = 60
+
+[face]
+shape = "rectangle"
+width = 600
+height = 600
+
+[[lines]]
+kind = "hours"
+from = "08:00"
+to = "16:00"
+
+[[lines]]
+kind = "altitude"
+values = [20, 30, 45, 60]
+
+[[lines]]
+kind = "azimuth"
+values = [135, 180, 225]
+
+[[lines]]
+kind = "horizon"

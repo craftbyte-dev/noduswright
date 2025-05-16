@@ -247,3 +247,38 @@ fn numerals_are_carried_on_the_marks() {
     assert_eq!(figures[7], Some("XIII"));
     assert_eq!(plan.hours[7].label, "13");
 }
+
+const SKY: &str = include_str!("testdata/sky.toml");
+
+#[test]
+fn sky_lines_on_a_level_dial() {
+    use noduswright::skylines::{self, SkyLine};
+    let d = Design::parse(SKY).unwrap();
+    let plan = layout::lay_out(&d);
+    let labels: Vec<&str> = plan.sky.iter().map(|s| s.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        [
+            "altitude 20°",
+            "altitude 30°",
+            "altitude 45°",
+            "altitude 60°",
+            "azimuth 135°",
+            "azimuth 180°",
+            "azimuth 225°",
+            "horizon"
+        ]
+    );
+    let dial = d.dial();
+    for s in &plan.sky {
+        for p in s.pieces.iter().flatten() {
+            assert!(plan.face.contains(*p));
+            match s.line {
+                SkyLine::Altitude(a) => close(&s.label, skylines::altitude_at(&dial, *p), a, 1e-3),
+                SkyLine::Azimuth(a) => close(&s.label, skylines::azimuth_at(&dial, *p), a, 1e-6),
+                SkyLine::Horizon => unreachable!("a level dial's horizon is at infinity"),
+            }
+        }
+    }
+    assert!(plan.sky[7].pieces.is_empty());
+}

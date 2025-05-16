@@ -123,3 +123,16 @@ fn json_of_other_faces_and_lines() {
     assert_eq!(counted[0]["count"], "italian");
     assert_eq!(counted[0]["hour"], 15);
 }
+
+#[test]
+fn sky_lines_are_exported() {
+    let r = rows(include_str!("testdata/sky.toml"));
+    assert!(r
+        .iter()
+        .any(|row| row[0] == "sky" && row[1] == "altitude 45°"));
+    let d = doc(include_str!("testdata/sky.toml"));
+    let sky = d["sky"].as_array().unwrap();
+    assert_eq!(sky.len(), 8);
+    assert_eq!(sky[7]["label"], "horizon");
+    assert!(sky[7]["pieces"].as_array().unwrap().is_empty());
+}

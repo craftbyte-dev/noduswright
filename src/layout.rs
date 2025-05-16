@@ -6,6 +6,7 @@ use crate::curves::{self, Polyline};
 use crate::face::Face;
 use crate::geom::Vec2;
 use crate::hours::{self, Segment};
+use crate::skylines::{self, SkyLine};
 use crate::spec::{Design, Extent, Lines};
 use crate::time;
 
@@ -39,6 +40,14 @@ pub struct CountedMark {
     pub pieces: Vec<Polyline>,
 }
 
+/// A line of the sky: the horizon, an altitude or a bearing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SkyMark {
+    pub line: SkyLine,
+    pub label: String,
+    pub pieces: Vec<Polyline>,
+}
+
 /// A mean time line for one clock time.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MeanMark {
@@ -61,6 +70,7 @@ pub struct Layout {
     pub curves: Vec<Curve>,
     pub mean: Vec<MeanMark>,
     pub counted: Vec<CountedMark>,
+    pub sky: Vec<SkyMark>,
 }
 
 /// Degrees of hour angle between the first samples of a declination line,
@@ -95,6 +105,7 @@ pub fn lay_out(design: &Design) -> Layout {
     let mut curves_out = Vec::new();
     let mut mean_out = Vec::new();
     let mut counted_out = Vec::new();
+    let mut sky_out = Vec::new();
     for set in &design.lines {
         match set {
             Lines::Hours { times, extent } => {
@@ -111,6 +122,19 @@ pub fn lay_out(design: &Design) -> Layout {
                         time: t,
                         label: hour_label(t),
                         numeral: design.numerals.label(t),
+                        pieces,
+                    });
+                }
+            }
+            Lines::Sky(lines) => {
+                for line in lines {
+                    let pieces = skylines::sky_line(&dial, *line, eps, tol, reach)
+                        .iter()
+                        .flat_map(|p| face.clip_polyline(p))
+                        .collect();
+                    sky_out.push(SkyMark {
+                        line: *line,
+                        label: line.label(),
                         pieces,
                     });
                 }
@@ -174,5 +198,6 @@ pub fn lay_out(design: &Design) -> Layout {
         curves: curves_out,
         mean: mean_out,
         counted: counted_out,
+        sky: sky_out,
     }
 }

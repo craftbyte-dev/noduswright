@@ -55,6 +55,7 @@ use crate::geom::Vec2;
 use crate::numerals::{Numerals, Style};
 use crate::place::Place;
 use crate::plane::Plane;
+use crate::skylines::SkyLine;
 use crate::sun;
 use crate::time::{self, Date};
 
@@ -170,6 +171,13 @@ enum RawLines {
         from: Option<u32>,
         to: Option<u32>,
     },
+    Horizon {},
+    Altitude {
+        values: Vec<f64>,
+    },
+    Azimuth {
+        values: Vec<f64>,
+    },
     Declinations {
         set: Option<String>,
         values: Option<Vec<f64>>,
@@ -193,6 +201,8 @@ pub enum Lines {
     Hours { times: Vec<f64>, extent: Extent },
     /// Declination lines.
     Declinations(Vec<Named>),
+    /// Lines of the sun's altitude or bearing, or the horizon.
+    Sky(Vec<SkyLine>),
     /// Hours counted from the horizon, by number.
     Counted { count: Count, hours: Vec<u32> },
     /// Hour lines of mean time, at these clock times.
@@ -367,6 +377,35 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
             }
             RawLines::Temporary { from, to } => {
                 counted(k, Count::Temporary, from, to, (1, 11), 12)?
+            }
+            RawLines::Horizon {} => Lines::Sky(vec![SkyLine::Horizon]),
+            RawLines::Altitude { values } => {
+                if values.is_empty() {
+                    return Err(field(at("values"), "give at least one altitude"));
+                }
+                for v in &values {
+                    if !(*v > 0.0 && *v < 90.0) {
+                        return Err(field(
+                            at("values"),
+                            format!("altitude {v} is not between 0 and 90"),
+                        ));
+                    }
+                }
+                Lines::Sky(values.into_iter().map(SkyLine::Altitude).collect())
+            }
+            RawLines::Azimuth { values } => {
+                if values.is_empty() {
+                    return Err(field(at("values"), "give at least one bearing"));
+                }
+                for v in &values {
+                    if !(0.0..360.0).contains(v) {
+                        return Err(field(
+                            at("values"),
+                            format!("bearing {v} is not between 0 and 360"),
+                        ));
+                    }
+                }
+                Lines::Sky(values.into_iter().map(SkyLine::Azimuth).collect())
             }
             RawLines::Declinations { set, values, dates } => {
                 let mut named = match set.as_deref() {

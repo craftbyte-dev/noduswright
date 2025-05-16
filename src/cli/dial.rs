@@ -106,6 +106,19 @@ pub(super) fn layout(a: &LayoutArgs, out: &mut dyn Write) -> Result<()> {
         };
         writeln!(out, "{:<6}  {what}", c.hour)?;
     }
+    if !plan.sky.is_empty() {
+        writeln!(out)?;
+        writeln!(out, "sky lines")?;
+        for c in &plan.sky {
+            let points: usize = c.pieces.iter().map(Vec::len).sum();
+            let what = match c.pieces.len() {
+                0 => "not on the face".to_string(),
+                1 => format!("{points} points"),
+                n => format!("{n} pieces, {points} points"),
+            };
+            writeln!(out, "{:<16}  {what}", c.label)?;
+        }
+    }
     if !plan.mean.is_empty() {
         writeln!(out)?;
         writeln!(out, "mean time lines")?;

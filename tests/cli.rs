@@ -771,3 +771,18 @@ fn gnomon_plates() {
     assert_eq!(pts.split(' ').count(), 4);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn layout_and_check_with_sky_lines() {
+    let r = run(&["layout", "tests/testdata/sky.toml"]);
+    assert!(
+        r.out.contains("\nsky lines\naltitude 20°      83 points\n"),
+        "{}",
+        r.out
+    );
+    assert!(r.out.contains("horizon           not on the face\n"));
+    let r = run(&["check", "tests/testdata/sky.toml"]);
+    assert!(r
+        .out
+        .contains("warning: the horizon line misses the face\n"));
+}

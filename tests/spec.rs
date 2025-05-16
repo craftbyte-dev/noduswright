@@ -421,3 +421,44 @@ fn numerals() {
         assert_eq!(field_error(&text), (f.to_string(), m.to_string()), "{bad}");
     }
 }
+
+#[test]
+fn sky_lines() {
+    use noduswright::skylines::SkyLine;
+    let parse = |extra: &str| Design::parse(&format!("{PORCH}\n[[lines]]\n{extra}\n"));
+    assert_eq!(
+        parse("kind = \"horizon\"").unwrap().lines[2],
+        Lines::Sky(vec![SkyLine::Horizon])
+    );
+    assert_eq!(
+        parse("kind = \"altitude\"\nvalues = [10, 20.5]")
+            .unwrap()
+            .lines[2],
+        Lines::Sky(vec![SkyLine::Altitude(10.0), SkyLine::Altitude(20.5)])
+    );
+    assert_eq!(
+        parse("kind = \"azimuth\"\nvalues = [90]").unwrap().lines[2],
+        Lines::Sky(vec![SkyLine::Azimuth(90.0)])
+    );
+    for (bad, msg) in [
+        (
+            "kind = \"altitude\"\nvalues = []",
+            "lines[2].values: give at least one altitude",
+        ),
+        (
+            "kind = \"altitude\"\nvalues = [95]",
+            "lines[2].values: altitude 95 is not between 0 and 90",
+        ),
+        (
+            "kind = \"azimuth\"\nvalues = []",
+            "lines[2].values: give at least one bearing",
+        ),
+        (
+            "kind = \"azimuth\"\nvalues = [360]",
+            "lines[2].values: bearing 360 is not between 0 and 360",
+        ),
+    ] {
+        assert_eq!(parse(bad).unwrap_err().to_string(), msg);
+    }
+    assert!(parse("kind = \"horizon\"\nvalues = [1]").is_err());
+}

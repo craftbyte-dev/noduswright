@@ -87,6 +87,11 @@ pub fn check(design: &Design, plan: &Layout) -> Vec<Issue> {
             ));
         }
     }
+    for c in &plan.sky {
+        if c.pieces.is_empty() {
+            warn(format!("the {} line misses the face", c.label));
+        }
+    }
     for c in &plan.counted {
         if c.pieces.is_empty() {
             warn(format!(

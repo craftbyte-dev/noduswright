@@ -171,3 +171,11 @@ fn date_lines_can_be_named() {
     assert!(s.contains(">summer solstice</text>"));
     assert!(s.contains(r#"<g class="date-labels" font-family="serif" text-anchor="end">"#));
 }
+
+#[test]
+fn sky_lines_are_grey() {
+    let s = drawing(include_str!("testdata/sky.toml"), &Options::default());
+    assert!(s.contains(r#"<g class="sky" fill="none" stroke="grey""#));
+    assert_eq!(s.matches("<polyline data-sky=").count(), 7);
+    assert!(s.contains(r#"data-sky="azimuth 180°""#));
+}

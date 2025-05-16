@@ -71,6 +71,13 @@ pub fn csv(plan: &Layout) -> String {
             }
         }
     }
+    for c in &plan.sky {
+        for (i, piece) in c.pieces.iter().enumerate() {
+            for (k, p) in piece.iter().enumerate() {
+                row("sky", &c.label, i, k, p.x, p.y);
+            }
+        }
+    }
     s
 }
 
@@ -151,6 +158,11 @@ pub fn json(plan: &Layout) -> String {
         "dates": dates,
         "mean": mean,
         "counted": counted,
+        "sky": plan
+            .sky
+            .iter()
+            .map(|c| json!({"label": c.label, "pieces": pieces(&c.pieces)}))
+            .collect::<Vec<_>>(),
     });
     let mut text = serde_json::to_string_pretty(&doc).unwrap_or_default();
     text.push('\n');
