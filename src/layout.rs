@@ -18,6 +18,8 @@ pub struct HourMark {
     pub label: String,
     /// The figure written against the line on the dial, if it has one.
     pub numeral: Option<String>,
+    /// The summer time figure, on dials that carry them.
+    pub summer: Option<String>,
     /// What is left of the line on the face. Usually one piece, none when
     /// the hour misses the face or is never lit, more on an outline with a
     /// hollow in it.
@@ -108,9 +110,13 @@ pub fn lay_out(design: &Design) -> Layout {
     let mut sky_out = Vec::new();
     for set in &design.lines {
         match set {
-            Lines::Hours { times, extent } => {
+            Lines::Hours {
+                times,
+                extent,
+                shift,
+            } => {
                 for &t in times {
-                    let ha = hours::hour_angle_of(t);
+                    let ha = hours::hour_angle_of(t) + shift;
                     let seg = match extent {
                         Extent::Dates => {
                             hours::hour_line(&dial, ha, -eps, eps, reach).map(|l| l.segment)
@@ -122,6 +128,7 @@ pub fn lay_out(design: &Design) -> Layout {
                         time: t,
                         label: hour_label(t),
                         numeral: design.numerals.label(t),
+                        summer: design.numerals.summer_label(t),
                         pieces,
                     });
                 }

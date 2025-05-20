@@ -64,9 +64,14 @@ fn reads_the_porch_dial() {
     close("foot y", d.gnomon.foot.y, 380.0, 1e-12);
     assert_eq!(d.lines.len(), 2);
     match &d.lines[0] {
-        Lines::Hours { times, extent } => {
+        Lines::Hours {
+            times,
+            extent,
+            shift,
+        } => {
             assert_eq!(times.len(), 25);
             assert_eq!(*extent, Extent::Dates);
+            assert_eq!(*shift, 0.0);
         }
         other => panic!("{other:?}"),
     }
@@ -405,7 +410,8 @@ fn numerals() {
             style: Style::Roman,
             twelve: true,
             subtractive_four: true,
-            between: true
+            between: true,
+            summer: None
         }
     );
     for (bad, f, m) in [
@@ -461,4 +467,27 @@ fn sky_lines() {
         assert_eq!(parse(bad).unwrap_err().to_string(), msg);
     }
     assert!(parse("kind = \"horizon\"\nvalues = [1]").is_err());
+}
+
+#[test]
+fn longitude_correction_on_hour_lines() {
+    // the porch is seven minutes of arc east of Greenwich, so its clocks
+    // are 28 seconds behind the sun
+    let d = Design::parse(&with("every = 30", "every = 30\ncorrection = true")).unwrap();
+    match &d.lines[0] {
+        Lines::Hours { shift, .. } => close("shift", *shift, 7.0 / 60.0, 1e-12),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn summer_time_numerals() {
+    let d = Design::parse(&format!("{PORCH}\n[numerals]\nsummer = 1\n")).unwrap();
+    assert_eq!(d.numerals.summer, Some(1.0));
+    let e = Design::parse(&format!("{PORCH}\n[numerals]\nsummer = 0.3\n")).unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "numerals.summer: 0.3 hours is not a summer time offset"
+    );
+    assert!(Design::parse(&format!("{PORCH}\n[numerals]\nsummer = 3\n")).is_err());
 }

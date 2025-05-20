@@ -109,6 +109,7 @@ struct RawNumerals {
     clock: Option<u32>,
     four: Option<String>,
     between: Option<bool>,
+    summer: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -151,6 +152,7 @@ enum RawLines {
         to: Option<String>,
         every: Option<f64>,
         extent: Option<String>,
+        correction: Option<bool>,
     },
     Mean {
         from: Option<String>,
@@ -198,7 +200,13 @@ pub enum Extent {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Lines {
     /// Hour lines of apparent time, at these hours.
-    Hours { times: Vec<f64>, extent: Extent },
+    Hours {
+        times: Vec<f64>,
+        extent: Extent,
+        /// Degrees of hour angle added to every line, the longitude
+        /// correction when the lines keep zone time.
+        shift: f64,
+    },
     /// Declination lines.
     Declinations(Vec<Named>),
     /// Lines of the sun's altitude or bearing, or the horizon.
@@ -326,6 +334,7 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
                 to,
                 every,
                 extent,
+                correction,
             } => {
                 let times = read_times(k, from, to, every)?;
                 let extent = match extent.as_deref() {
@@ -338,7 +347,18 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
                         ))
                     }
                 };
-                Lines::Hours { times, extent }
+                // the clocks of a place east of its zone's meridian are
+                // behind the sun, so its hour lines turn towards the morning
+                let shift = if correction.unwrap_or(false) {
+                    place.longitude_correction() / 4.0
+                } else {
+                    0.0
+                };
+                Lines::Hours {
+                    times,
+                    extent,
+                    shift,
+                }
             }
             RawLines::Mean {
                 from,
@@ -539,10 +559,21 @@ fn read_numerals(n: RawNumerals) -> Result<Numerals, SpecError> {
             ))
         }
     };
+    let summer = match n.summer {
+        None => None,
+        Some(h) if h > 0.0 && h <= 2.0 && (h * 4.0).fract() == 0.0 => Some(h),
+        Some(h) => {
+            return Err(field(
+                "numerals.summer",
+                format!("{h} hours is not a summer time offset"),
+            ))
+        }
+    };
     Ok(Numerals {
         style,
         twelve,
         subtractive_four,
         between: n.between.unwrap_or(false),
+        summer,
     })
 }

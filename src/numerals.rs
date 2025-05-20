@@ -14,7 +14,7 @@ pub enum Style {
 }
 
 /// How hours are numbered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Numerals {
     pub style: Style,
     /// Count the hours to 12 and start again, rather than to 24.
@@ -23,6 +23,9 @@ pub struct Numerals {
     pub subtractive_four: bool,
     /// Number the lines between the hours too, as `9:30`.
     pub between: bool,
+    /// Hours that summer time puts the clocks ahead, for a second set of
+    /// figures beside the first.
+    pub summer: Option<f64>,
 }
 
 impl Default for Numerals {
@@ -32,6 +35,7 @@ impl Default for Numerals {
             twelve: false,
             subtractive_four: false,
             between: false,
+            summer: None,
         }
     }
 }
@@ -107,6 +111,13 @@ impl Numerals {
         } else {
             format!("{figure}:{minute:02}")
         })
+    }
+}
+
+impl Numerals {
+    /// The summer time figure for a time, if the dial has them.
+    pub fn summer_label(&self, t: f64) -> Option<String> {
+        self.label(t + self.summer?)
     }
 }
 

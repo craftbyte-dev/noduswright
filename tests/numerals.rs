@@ -77,6 +77,7 @@ fn labels_between_the_hours() {
         between: true,
         subtractive_four: true,
         twelve: true,
+        summer: None,
     };
     assert_eq!(r.label(16.75).as_deref(), Some("IV:45"));
 }
@@ -85,4 +86,15 @@ fn labels_between_the_hours() {
 fn style_names() {
     assert_eq!(Style::Arabic.to_string(), "arabic");
     assert_eq!(Style::Roman.to_string(), "roman");
+}
+
+#[test]
+fn summer_time_figures() {
+    let n = Numerals {
+        summer: Some(1.0),
+        ..Numerals::default()
+    };
+    assert_eq!(n.summer_label(12.0).as_deref(), Some("13"));
+    assert_eq!(n.summer_label(23.0).as_deref(), Some("24"));
+    assert_eq!(Numerals::default().summer_label(12.0), None);
 }

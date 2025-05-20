@@ -282,3 +282,23 @@ fn sky_lines_on_a_level_dial() {
     }
     assert!(plan.sky[7].pieces.is_empty());
 }
+
+#[test]
+fn corrected_hour_lines_keep_zone_time() {
+    // Bristol is 2.58 degrees west of Greenwich, so at noon by the clock
+    // the sun is still 2.58 degrees short of the meridian
+    let text = GARDEN.replace(
+        "from = \"11:00\"\nto = \"13:00\"",
+        "from = \"11:00\"\nto = \"13:00\"\ncorrection = true",
+    );
+    let d = Design::parse(&text).unwrap();
+    let plan = layout::lay_out(&d);
+    for h in &plan.hours {
+        let seg = h.pieces[0];
+        let (_, ha) = sun_for(&d, seg.midpoint());
+        close(&h.label, ha, 15.0 * (h.time - 12.0) - 2.5833, 1e-6);
+    }
+    // the noon line leans away from the meridian
+    let noon = &plan.hours.iter().find(|h| h.label == "12").unwrap().pieces[0];
+    assert!((noon.a.x - noon.b.x).abs() > 1.0);
+}

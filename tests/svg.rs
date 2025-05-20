@@ -179,3 +179,19 @@ fn sky_lines_are_grey() {
     assert_eq!(s.matches("<polyline data-sky=").count(), 7);
     assert!(s.contains(r#"data-sky="azimuth 180°""#));
 }
+
+#[test]
+fn summer_figures_sit_inside_the_others() {
+    let text = format!("{PORCH}\n[numerals]\nsummer = 1\n");
+    let s = drawing(&text, &Options::default());
+    assert_eq!(s.matches("<text class=\"summer\"").count(), 9);
+    // the noon line carries 12 and, for summer time, 13
+    assert!(s.contains(">12</text>"));
+    assert!(s.contains("font-size=\"13.333\">13</text>"), "{s}");
+    assert_eq!(
+        drawing(PORCH, &Options::default())
+            .matches("class=\"summer\"")
+            .count(),
+        0
+    );
+}

@@ -239,6 +239,17 @@ pub fn render(plan: &Layout, opt: &Options) -> String {
             let back = (size / 25.0).min(len / 2.0);
             let (x, y) = canvas.at(far + (near - far) * (back / len));
             let _ = writeln!(body, r#"<text x="{x}" y="{y}">{}</text>"#, escape(numeral));
+            // the summer figure sits further in, smaller
+            if let Some(summer) = &mark.summer {
+                let again = (2.2 * back).min(len * 0.9);
+                let (x, y) = canvas.at(far + (near - far) * (again / len));
+                let _ = writeln!(
+                    body,
+                    r#"<text class="summer" x="{x}" y="{y}" font-size="{}">{}</text>"#,
+                    num(size / 45.0),
+                    escape(summer)
+                );
+            }
         }
         if !body.is_empty() {
             let _ = writeln!(s, "{text_group}");
