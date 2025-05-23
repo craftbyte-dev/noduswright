@@ -168,3 +168,115 @@ pub fn json(plan: &Layout) -> String {
     text.push('\n');
     text
 }
+
+/// Writes DXF group codes and values, one to a line.
+struct Dxf(String);
+
+impl Dxf {
+    fn pair(&mut self, code: i32, value: &str) {
+        let _ = writeln!(self.0, "{code:>3}\n{value}");
+    }
+
+    fn num(&mut self, code: i32, v: f64) {
+        let v = if v.abs() < 5e-7 { 0.0 } else { v };
+        self.pair(code, &format!("{v:.6}"));
+    }
+
+    fn line(&mut self, layer: &str, a: crate::geom::Vec2, b: crate::geom::Vec2) {
+        self.pair(0, "LINE");
+        self.pair(8, layer);
+        self.num(10, a.x);
+        self.num(20, a.y);
+        self.num(30, 0.0);
+        self.num(11, b.x);
+        self.num(21, b.y);
+        self.num(31, 0.0);
+    }
+
+    fn polyline(&mut self, layer: &str, pts: &[crate::geom::Vec2], closed: bool) {
+        self.pair(0, "POLYLINE");
+        self.pair(8, layer);
+        self.pair(66, "1");
+        self.num(10, 0.0);
+        self.num(20, 0.0);
+        self.num(30, 0.0);
+        self.pair(70, if closed { "1" } else { "0" });
+        for p in pts {
+            self.pair(0, "VERTEX");
+            self.pair(8, layer);
+            self.num(10, p.x);
+            self.num(20, p.y);
+            self.num(30, 0.0);
+        }
+        self.pair(0, "SEQEND");
+        self.pair(8, layer);
+    }
+
+    fn text(&mut self, layer: &str, at: crate::geom::Vec2, height: f64, s: &str) {
+        self.pair(0, "TEXT");
+        self.pair(8, layer);
+        self.num(10, at.x);
+        self.num(20, at.y);
+        self.num(30, 0.0);
+        self.num(40, height);
+        self.pair(1, s);
+    }
+}
+
+/// The layout as a DXF drawing of release 12, the one every cutter reads,
+/// with a layer for each kind of line and the numerals as text.
+pub fn dxf(plan: &Layout) -> String {
+    let mut d = Dxf(String::new());
+    d.pair(0, "SECTION");
+    d.pair(2, "HEADER");
+    d.pair(9, "$ACADVER");
+    d.pair(1, "AC1009");
+    d.pair(0, "ENDSEC");
+    d.pair(0, "SECTION");
+    d.pair(2, "ENTITIES");
+    let mut ring = plan.face.outline();
+    ring.pop();
+    d.polyline("FACE", &ring, true);
+    for h in &plan.hours {
+        for seg in &h.pieces {
+            d.line("HOURS", seg.a, seg.b);
+        }
+    }
+    for (layer, lines) in [
+        (
+            "DATES",
+            plan.curves.iter().map(|c| &c.pieces).collect::<Vec<_>>(),
+        ),
+        ("MEAN", plan.mean.iter().map(|c| &c.pieces).collect()),
+        ("COUNTED", plan.counted.iter().map(|c| &c.pieces).collect()),
+        ("SKY", plan.sky.iter().map(|c| &c.pieces).collect()),
+    ] {
+        for pieces in lines {
+            for p in pieces {
+                d.polyline(layer, p, false);
+            }
+        }
+    }
+    let (lo, hi) = plan.face.bounds();
+    let size = (hi.x - lo.x).max(hi.y - lo.y);
+    for h in &plan.hours {
+        let (Some(seg), Some(numeral)) = (h.pieces.first(), &h.numeral) else {
+            continue;
+        };
+        let far = if seg.a.dist(plan.foot) > seg.b.dist(plan.foot) {
+            seg.a
+        } else {
+            seg.b
+        };
+        d.text("NUMERALS", far, size / 30.0, numeral);
+    }
+    d.pair(0, "CIRCLE");
+    d.pair(8, "GNOMON");
+    d.num(10, plan.foot.x);
+    d.num(20, plan.foot.y);
+    d.num(30, 0.0);
+    d.num(40, size / 150.0);
+    d.pair(0, "ENDSEC");
+    d.pair(0, "EOF");
+    d.0
+}

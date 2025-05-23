@@ -136,3 +136,64 @@ fn sky_lines_are_exported() {
     assert_eq!(sky[7]["label"], "horizon");
     assert!(sky[7]["pieces"].as_array().unwrap().is_empty());
 }
+
+/// The DXF as (code, value) pairs.
+fn dxf_pairs(text: &str) -> Vec<(i32, String)> {
+    let plan = layout::lay_out(&Design::parse(text).unwrap());
+    let out = export::dxf(&plan);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len() % 2, 0, "codes and values come in pairs");
+    lines
+        .chunks(2)
+        .map(|c| (c[0].trim().parse().unwrap(), c[1].to_string()))
+        .collect()
+}
+
+#[test]
+fn dxf_of_the_porch() {
+    let pairs = dxf_pairs(PORCH);
+    let count = |kind: &str| pairs.iter().filter(|(c, v)| *c == 0 && v == kind).count();
+    assert_eq!(count("SECTION"), 2);
+    assert_eq!(count("ENDSEC"), 2);
+    assert_eq!(count("EOF"), 1);
+    assert_eq!(count("LINE"), 9);
+    assert_eq!(count("POLYLINE"), 1 + 3);
+    assert_eq!(count("SEQEND"), 4);
+    assert_eq!(count("TEXT"), 9);
+    assert_eq!(count("CIRCLE"), 1);
+    assert!(pairs.contains(&(1, "AC1009".to_string())));
+    // every entity is on a layer
+    let layers: std::collections::BTreeSet<&str> = pairs
+        .iter()
+        .filter(|(c, _)| *c == 8)
+        .map(|(_, v)| v.as_str())
+        .collect();
+    assert_eq!(
+        layers.into_iter().collect::<Vec<_>>(),
+        ["DATES", "FACE", "GNOMON", "HOURS", "NUMERALS"]
+    );
+    // the foot is where the spec put it
+    let circle = pairs
+        .iter()
+        .position(|p| p == &(0, "CIRCLE".to_string()))
+        .unwrap();
+    assert_eq!(pairs[circle + 2], (10, "300.000000".to_string()));
+    assert_eq!(pairs[circle + 3], (20, "380.000000".to_string()));
+}
+
+#[test]
+fn dxf_layers_for_every_kind_of_line() {
+    let pairs = dxf_pairs(include_str!("testdata/garden.toml"));
+    assert!(pairs.contains(&(8, "MEAN".to_string())));
+    let pairs = dxf_pairs(include_str!("testdata/italian.toml"));
+    assert!(pairs.contains(&(8, "COUNTED".to_string())));
+    let pairs = dxf_pairs(include_str!("testdata/sky.toml"));
+    assert!(pairs.contains(&(8, "SKY".to_string())));
+    // the face outline is one closed polyline
+    let first = pairs
+        .iter()
+        .position(|p| p == &(0, "POLYLINE".to_string()))
+        .unwrap();
+    assert_eq!(pairs[first + 1], (8, "FACE".to_string()));
+    assert!(pairs[first..].iter().any(|p| p == &(70, "1".to_string())));
+}

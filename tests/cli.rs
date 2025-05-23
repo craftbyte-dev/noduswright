@@ -701,7 +701,10 @@ fn export_as_csv() {
     assert!(std::fs::read_to_string(&path).unwrap().lines().count() > 100);
     std::fs::remove_dir_all(&dir).unwrap();
     let r = run(&["export", "--format", "xls", "tests/testdata/porch.toml"]);
-    assert_eq!(r.err, "noduswright: --format: \"xls\" is not csv or json\n");
+    assert_eq!(
+        r.err,
+        "noduswright: --format: \"xls\" is not csv, json or dxf\n"
+    );
 }
 
 #[test]
@@ -785,4 +788,12 @@ fn layout_and_check_with_sky_lines() {
     assert!(r
         .out
         .contains("warning: the horizon line misses the face\n"));
+}
+
+#[test]
+fn export_as_dxf() {
+    let r = run(&["export", "--format", "dxf", "tests/testdata/porch.toml"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    assert!(r.out.starts_with("  0\nSECTION\n  2\nHEADER\n"));
+    assert!(r.out.ends_with("  0\nEOF\n"));
 }

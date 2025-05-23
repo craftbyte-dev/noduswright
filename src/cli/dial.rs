@@ -236,7 +236,7 @@ pub(super) fn read_command(a: &ReadArgs, out: &mut dyn Write) -> Result<()> {
 pub(super) struct ExportArgs {
     /// The dial's spec, a TOML file
     spec: PathBuf,
-    /// The format to write: csv or json
+    /// The format to write: csv, json or dxf
     #[arg(long, default_value = "csv")]
     format: String,
     /// Write here instead of to standard output
@@ -250,10 +250,11 @@ pub(super) fn export_command(a: &ExportArgs, out: &mut dyn Write) -> Result<()> 
     let text = match a.format.as_str() {
         "csv" => export::csv(&plan),
         "json" => export::json(&plan),
+        "dxf" => export::dxf(&plan),
         other => {
             return Err(Error::option(
                 "--format",
-                format!("{other:?} is not csv or json"),
+                format!("{other:?} is not csv, json or dxf"),
             ))
         }
     };
