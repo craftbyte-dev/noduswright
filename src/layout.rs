@@ -135,10 +135,7 @@ pub fn lay_out(design: &Design) -> Layout {
             }
             Lines::Sky(lines) => {
                 for line in lines {
-                    let pieces = skylines::sky_line(&dial, *line, eps, tol, reach)
-                        .iter()
-                        .flat_map(|p| face.clip_polyline(p))
-                        .collect();
+                    let pieces = skylines::sky_line(&dial, *line, eps, tol, reach).cut(&face);
                     sky_out.push(SkyMark {
                         line: *line,
                         label: line.label(),
@@ -150,9 +147,7 @@ pub fn lay_out(design: &Design) -> Layout {
                 for &hour in hours {
                     let pieces =
                         counted::counted_line(&dial, *count, hour as f64, -eps, eps, reach)
-                            .iter()
-                            .flat_map(|p| face.clip_polyline(p))
-                            .collect();
+                            .cut(&face);
                     counted_out.push(CountedMark {
                         count: *count,
                         hour,
@@ -171,9 +166,7 @@ pub fn lay_out(design: &Design) -> Layout {
                         t,
                         reach,
                     )
-                    .iter()
-                    .flat_map(|p| face.clip_polyline(p))
-                    .collect();
+                    .cut(&face);
                     mean_out.push(MeanMark {
                         time: t,
                         label: hour_label(t),
@@ -183,10 +176,8 @@ pub fn lay_out(design: &Design) -> Layout {
             }
             Lines::Declinations(named) => {
                 for n in named {
-                    let pieces = curves::declination_line(&dial, n.declination, STEP, tol, reach)
-                        .iter()
-                        .flat_map(|p| face.clip_polyline(p))
-                        .collect();
+                    let pieces =
+                        curves::declination_line(&dial, n.declination, STEP, tol, reach).cut(&face);
                     curves_out.push(Curve {
                         label: n.label.clone(),
                         declination: n.declination,
@@ -206,5 +197,16 @@ pub fn lay_out(design: &Design) -> Layout {
         mean: mean_out,
         counted: counted_out,
         sky: sky_out,
+    }
+}
+
+/// Cutting traced lines to the outline of a face.
+trait Cut {
+    fn cut(self, face: &Face) -> Vec<Polyline>;
+}
+
+impl Cut for Vec<Polyline> {
+    fn cut(self, face: &Face) -> Vec<Polyline> {
+        self.iter().flat_map(|p| face.clip_polyline(p)).collect()
     }
 }

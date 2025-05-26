@@ -79,26 +79,30 @@ pub fn check(design: &Design, plan: &Layout) -> Vec<Issue> {
             ));
         }
     }
-    for m in &plan.mean {
-        if m.pieces.is_empty() {
-            warn(format!(
-                "the mean time line for {} misses the face",
-                m.label
-            ));
-        }
-    }
-    for c in &plan.sky {
-        if c.pieces.is_empty() {
-            warn(format!("the {} line misses the face", c.label));
-        }
-    }
-    for c in &plan.counted {
-        if c.pieces.is_empty() {
-            warn(format!(
-                "{} hour {} misses the face",
-                c.count.name(),
-                c.hour
-            ));
+    // every other traced line is either on the face or it is not
+    let traced = plan
+        .mean
+        .iter()
+        .map(|m| {
+            (
+                format!("the mean time line for {}", m.label),
+                m.pieces.is_empty(),
+            )
+        })
+        .chain(
+            plan.sky
+                .iter()
+                .map(|c| (format!("the {} line", c.label), c.pieces.is_empty())),
+        )
+        .chain(plan.counted.iter().map(|c| {
+            (
+                format!("{} hour {}", c.count.name(), c.hour),
+                c.pieces.is_empty(),
+            )
+        }));
+    for (what, missing) in traced {
+        if missing {
+            warn(format!("{what} misses the face"));
         }
     }
 

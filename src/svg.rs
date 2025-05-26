@@ -102,9 +102,14 @@ where
             canvas.points(pts)
         );
     }
+    group(s, open, &body);
+}
+
+/// Writes a group round a body, or nothing when the body is empty.
+fn group(s: &mut String, open: &str, body: &str) {
     if !body.is_empty() {
         let _ = writeln!(s, "{open}");
-        s.push_str(&body);
+        s.push_str(body);
         let _ = writeln!(s, "</g>");
     }
 }
@@ -251,11 +256,7 @@ pub fn render(plan: &Layout, opt: &Options) -> String {
                 );
             }
         }
-        if !body.is_empty() {
-            let _ = writeln!(s, "{text_group}");
-            s.push_str(&body);
-            let _ = writeln!(s, "</g>");
-        }
+        group(&mut s, &text_group, &body);
     }
     if opt.date_labels {
         let mut body = String::new();
@@ -272,14 +273,11 @@ pub fn render(plan: &Layout, opt: &Options) -> String {
                 escape(&c.label)
             );
         }
-        if !body.is_empty() {
-            let _ = writeln!(
-                s,
-                r#"<g class="date-labels" font-family="serif" text-anchor="end">"#
-            );
-            s.push_str(&body);
-            let _ = writeln!(s, "</g>");
-        }
+        group(
+            &mut s,
+            r#"<g class="date-labels" font-family="serif" text-anchor="end">"#,
+            &body,
+        );
     }
 
     let (fx, fy) = canvas.at(plan.foot);
