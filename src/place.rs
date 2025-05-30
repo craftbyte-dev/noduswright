@@ -115,3 +115,12 @@ impl Place {
         Some((out[0], out[1]))
     }
 }
+
+impl Place {
+    /// Minutes to add to what a plain dial reads at noon on a date to get
+    /// the time the clocks show: the equation of time taken off, and the
+    /// longitude correction too.
+    pub fn dial_correction(&self, date: Date) -> f64 {
+        (self.noon(date) - 12.0) * 60.0
+    }
+}

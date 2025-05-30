@@ -113,3 +113,23 @@ fn no_sunrise_in_the_arctic_winter() {
     assert_eq!(tromso.sunrise_sunset(d(2025, 6, 21)), None);
     assert!(tromso.sunrise_sunset(d(2025, 3, 21)).is_some());
 }
+
+#[test]
+fn what_to_add_to_a_dial() {
+    // at Greenwich it is only the equation of time, taken off
+    let g = greenwich();
+    for (m, day) in [(2, 11), (11, 3), (7, 26)] {
+        let date = d(2025, m, day);
+        let eot = g.sun(date, 12.0).equation_of_time;
+        close("greenwich", g.dial_correction(date), -eot, 0.02);
+    }
+    // in Bristol the ten minutes of longitude are added on top
+    let bristol = Place::new(51.45, -2.5833, 0.0).unwrap();
+    let date = d(2025, 6, 13);
+    close(
+        "bristol",
+        bristol.dial_correction(date) - greenwich().dial_correction(date),
+        10.333,
+        0.01,
+    );
+}

@@ -797,3 +797,42 @@ fn export_as_dxf() {
     assert!(r.out.starts_with("  0\nSECTION\n  2\nHEADER\n"));
     assert!(r.out.ends_with("  0\nEOF\n"));
 }
+
+#[test]
+fn eot_for_a_plaque() {
+    let r = run(&["eot", "--lon", "0 7 E"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(lines[0], "equation of time for 2025 at 0°07'E, zone +00:00");
+    assert_eq!(lines[1], "date        sun          add to the dial");
+    assert_eq!(lines[2], "2025-01-01    3m 41s slow  +3m 13s");
+    assert_eq!(lines[5], "2025-02-15   14m 06s slow  +13m 38s");
+    assert_eq!(lines.len(), 2 + 24);
+    let nov = lines.iter().find(|l| l.starts_with("2025-11-01")).unwrap();
+    assert!(nov.contains(" fast  -"), "{nov}");
+}
+
+#[test]
+fn eot_every_so_many_days() {
+    let r = run(&["eot", "--lon", "-2.58", "--every", "100"]);
+    assert_eq!(
+        r.out,
+        "equation of time for 2025 at 2°35'W, zone +00:00\n\
+         date        sun          add to the dial\n\
+         2025-01-01    3m 41s slow  +14m 00s\n\
+         2025-04-11    0m 58s slow  +11m 17s\n\
+         2025-07-20    6m 25s slow  +16m 44s\n\
+         2025-10-28   16m 17s fast  -5m 58s\n"
+    );
+    let r = run(&["eot", "--year", "1200"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    assert!(r.err.starts_with("noduswright: --year: "));
+    let r = run(&["eot", "--lon", "west"]);
+    assert!(r.err.starts_with("noduswright: --lon: "));
+    let r = run(&["eot", "--zone", "+30"]);
+    assert!(r.err.starts_with("noduswright: --zone: "));
+    // a leap year has its 29th of February
+    let r = run(&["eot", "--year", "2024", "--every", "1"]);
+    assert!(r.out.contains("\n2024-02-29 "));
+    assert!(r.out.contains("\n2024-12-31 "));
+}

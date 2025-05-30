@@ -315,3 +315,58 @@ pub(super) fn decline_command(a: &DeclineArgs, out: &mut dyn Write) -> Result<()
     }
     Ok(())
 }
+
+#[derive(Args)]
+pub(super) struct EotArgs {
+    /// Longitude, east positive, for the longitude correction
+    #[arg(long, allow_hyphen_values = true, default_value = "0")]
+    lon: String,
+    /// Offset of the clocks from universal time, such as +01:00
+    #[arg(long, allow_hyphen_values = true, default_value = "0")]
+    zone: String,
+    /// The year of the table
+    #[arg(long, default_value_t = 2025)]
+    year: i32,
+    /// Days between rows; 0 gives the first and the fifteenth of each month
+    #[arg(long, default_value_t = 0)]
+    every: u32,
+}
+
+pub(super) fn eot(a: &EotArgs, out: &mut dyn Write) -> Result<()> {
+    let lon = coord::parse_longitude(&a.lon).map_err(|e| Error::option("--lon", e))?;
+    let zone = time::parse_offset(&a.zone).map_err(|e| Error::option("--zone", e))?;
+    // the latitude does not change the time of noon
+    let place = crate::place::Place::new(0.0, lon, zone)?;
+    let jan1 = Date::new(a.year, 1, 1).map_err(|e| Error::option("--year", e))?;
+    let days: Vec<Date> = if a.every == 0 {
+        (1..=12)
+            .flat_map(|m| [1, 15].map(|d| Date::new(a.year, m, d).unwrap_or(jan1)))
+            .collect()
+    } else {
+        let length = if time::is_leap(a.year) { 366 } else { 365 };
+        (0..length)
+            .step_by(a.every as usize)
+            .map(|n| jan1.add_days(n))
+            .collect()
+    };
+    writeln!(
+        out,
+        "equation of time for {} at {}, zone {}",
+        a.year,
+        angle::format_dm(lon, 'E', 'W'),
+        time::format_offset(zone)
+    )?;
+    writeln!(out, "date        sun          add to the dial")?;
+    for d in days {
+        let e = place.sun(d, place.noon(d)).equation_of_time;
+        let fast = if e >= 0.0 { "fast" } else { "slow" };
+        writeln!(
+            out,
+            "{d}  {:>3}m {:02}s {fast}  {}",
+            (e.abs() * 60.0).round() as i64 / 60,
+            (e.abs() * 60.0).round() as i64 % 60,
+            time::format_minutes(place.dial_correction(d))
+        )?;
+    }
+    Ok(())
+}

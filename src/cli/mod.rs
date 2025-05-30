@@ -40,6 +40,8 @@ enum Command {
     Sun(site::SunArgs),
     /// How a polar style stands on a plane
     Plane(site::PlaneArgs),
+    /// The equation of time through a year, for a plaque beside a dial
+    Eot(site::EotArgs),
     /// Which way a wall faces, from shadows on a board held square to it
     Decline(site::DeclineArgs),
     /// The angles to set out hour lines from the centre of a dial
@@ -177,6 +179,7 @@ fn dispatch(command: Command, out: &mut dyn Write) -> Result<()> {
     match command {
         Command::Sun(a) => site::sun(&a, out),
         Command::Plane(a) => site::plane(&a, out),
+        Command::Eot(a) => site::eot(&a, out),
         Command::Decline(a) => site::decline_command(&a, out),
         Command::Table(a) => site::table(&a, out),
         Command::Layout(a) => dial::layout(&a, out),
