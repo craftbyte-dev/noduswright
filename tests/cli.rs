@@ -836,3 +836,31 @@ fn eot_every_so_many_days() {
     assert!(r.out.contains("\n2024-02-29 "));
     assert!(r.out.contains("\n2024-12-31 "));
 }
+
+#[test]
+fn lit_on_a_north_wall_and_the_porch() {
+    let r = run(&["lit", "--lat", "52.2", "--facing", "0"]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(
+        lines[0],
+        "sun on a face looking 0.0° tilted 90.0° at 52°12'N"
+    );
+    assert_eq!(lines[1], "date        hours  spells");
+    assert_eq!(lines[2], "2025-01-21    0.0  none");
+    assert_eq!(
+        lines[7],
+        "2025-06-21    7.2  03:46 to 07:20, 16:43 to 20:18"
+    );
+    let r = run(&["lit", "--lat", "52.2", "--lon", "0.12", "--facing", "200.5"]);
+    assert!(
+        r.out.contains("2025-12-21    7.5  08:14 to 15:42\n"),
+        "{}",
+        r.out
+    );
+    assert!(r.out.ends_with("on average 9.6 hours a day\n"));
+    let r = run(&["lit", "--lat", "52", "--tilt", "200"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    let r = run(&["lit", "--lat", "52", "--year", "1400"]);
+    assert!(r.err.starts_with("noduswright: --year: "));
+}

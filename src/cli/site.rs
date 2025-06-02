@@ -370,3 +370,58 @@ pub(super) fn eot(a: &EotArgs, out: &mut dyn Write) -> Result<()> {
     }
     Ok(())
 }
+
+#[derive(Args)]
+pub(super) struct LitArgs {
+    #[command(flatten)]
+    site: Site,
+    /// Bearing the face looks towards, clockwise from north
+    #[arg(long, allow_hyphen_values = true, default_value_t = 180.0)]
+    facing: f64,
+    /// Tilt of the face from horizontal: 0 level, 90 a wall
+    #[arg(long, default_value_t = 90.0)]
+    tilt: f64,
+    /// The year
+    #[arg(long, default_value_t = 2025)]
+    year: i32,
+}
+
+pub(super) fn lit(a: &LitArgs, out: &mut dyn Write) -> Result<()> {
+    let place = a.site.place()?;
+    let plane = Plane::new(a.facing, a.tilt)?;
+    Date::new(a.year, 1, 1).map_err(|e| Error::option("--year", e))?;
+    writeln!(
+        out,
+        "sun on a face looking {:.1}° tilted {:.1}° at {}",
+        plane.facing,
+        plane.tilt,
+        angle::format_dm(place.latitude, 'N', 'S')
+    )?;
+    writeln!(out, "date        hours  spells")?;
+    let mut total = 0.0;
+    for month in 1..=12 {
+        let date = Date::new(a.year, month, 21)?;
+        let spells = crate::lit::spells(&place, &plane, date);
+        // an empty sum of floats is negative zero, which would print as -0.0
+        let hours: f64 = spells.iter().map(|s| s.hours()).sum::<f64>() + 0.0;
+        total += hours;
+        let text = if spells.is_empty() {
+            "none".to_string()
+        } else {
+            spells
+                .iter()
+                .map(|s| {
+                    format!(
+                        "{} to {}",
+                        time::format_time(s.from),
+                        time::format_time(s.to)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        writeln!(out, "{date}  {hours:>5.1}  {text}")?;
+    }
+    writeln!(out, "on average {:.1} hours a day", total / 12.0)?;
+    Ok(())
+}

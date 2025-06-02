@@ -21,6 +21,7 @@ pub mod geom;
 pub mod gnomon;
 pub mod hours;
 pub mod layout;
+pub mod lit;
 pub mod numerals;
 pub mod place;
 pub mod plane;
