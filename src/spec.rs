@@ -432,10 +432,23 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
                     None => Vec::new(),
                     Some("solstices") => curves::solstices(obliquity),
                     Some("zodiac") => curves::zodiac(obliquity),
+                    Some("months") => (1..=12)
+                        .map(|month| {
+                            let date = Date {
+                                year,
+                                month,
+                                day: 1,
+                            };
+                            Named {
+                                label: MONTHS[month as usize - 1].to_string(),
+                                declination: place.sun(date, place.noon(date)).declination,
+                            }
+                        })
+                        .collect(),
                     Some(other) => {
                         return Err(field(
                             at("set"),
-                            format!("{other:?} is not solstices or zodiac"),
+                            format!("{other:?} is not solstices, zodiac or months"),
                         ))
                     }
                 };
@@ -452,7 +465,7 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
                     });
                 }
                 for d in dates.unwrap_or_default() {
-                    let date = Date::parse(&d).map_err(|e| field(at("dates"), e))?;
+                    let date = read_date(&d, year).map_err(|e| field(at("dates"), e))?;
                     let declination = place.sun(date, place.noon(date)).declination;
                     named.push(Named {
                         label: d,
@@ -576,4 +589,31 @@ fn read_numerals(n: RawNumerals) -> Result<Numerals, SpecError> {
         between: n.between.unwrap_or(false),
         summer,
     })
+}
+
+/// The months, for naming the date lines of the first of each.
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// Reads a date in full, `2025-06-21`, or as a month and day, `06-21`, in
+/// the spec's year.
+fn read_date(s: &str, year: i32) -> Result<Date, time::TimeError> {
+    let t = s.trim();
+    if t.len() == 5 && t.as_bytes()[2] == b'-' {
+        return Date::parse(&format!("{year:04}-{t}"))
+            .map_err(|_| time::TimeError::BadDate(s.to_string()));
+    }
+    Date::parse(t)
 }

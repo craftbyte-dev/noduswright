@@ -302,3 +302,32 @@ fn corrected_hour_lines_keep_zone_time() {
     let noon = &plan.hours.iter().find(|h| h.label == "12").unwrap().pieces[0];
     assert!((noon.a.x - noon.b.x).abs() > 1.0);
 }
+
+#[test]
+fn month_lines_on_the_porch() {
+    let text = PORCH.replace("set = \"solstices\"", "set = \"months\"");
+    let d = Design::parse(&text).unwrap();
+    let plan = layout::lay_out(&d);
+    assert_eq!(plan.curves.len(), 12);
+    for c in &plan.curves {
+        assert_eq!(c.pieces.len(), 1, "{} reaches the face", c.label);
+    }
+    // the first of January and of December are a degree apart in
+    // declination, so their lines run close together all day
+    let jan = &plan.curves[0];
+    let dec = &plan.curves[11];
+    close(
+        "a degree apart",
+        jan.declination - dec.declination,
+        -1.08,
+        0.02,
+    );
+    let noon_y = |c: &noduswright::layout::Curve| {
+        c.pieces[0]
+            .iter()
+            .min_by(|a, b| (a.x - 255.1).abs().total_cmp(&(b.x - 255.1).abs()))
+            .unwrap()
+            .y
+    };
+    assert!((noon_y(jan) - noon_y(dec)).abs() < 5.0);
+}

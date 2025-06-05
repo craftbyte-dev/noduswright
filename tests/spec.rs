@@ -212,9 +212,9 @@ fn bad_values_name_their_field() {
         ),
         (
             "set = \"solstices\"",
-            "set = \"months\"",
+            "set = \"weeks\"",
             "lines[1].set",
-            "\"months\" is not solstices or zodiac",
+            "\"weeks\" is not solstices, zodiac or months",
         ),
         (
             "values = [10.5]",
@@ -490,4 +490,29 @@ fn summer_time_numerals() {
         "numerals.summer: 0.3 hours is not a summer time offset"
     );
     assert!(Design::parse(&format!("{PORCH}\n[numerals]\nsummer = 3\n")).is_err());
+}
+
+#[test]
+fn month_lines_and_short_dates() {
+    let text = with(
+        "set = \"solstices\"\nvalues = [10.5]\ndates = [\"2025-05-01\"]",
+        "set = \"months\"\ndates = [\"06-21\", \"2025-12-25\"]",
+    );
+    let d = Design::parse(&text).unwrap();
+    let Lines::Declinations(named) = &d.lines[1] else {
+        panic!("{:?}", d.lines[1]);
+    };
+    assert_eq!(named.len(), 14);
+    assert_eq!(named[0].label, "January");
+    assert_eq!(named[11].label, "December");
+    close("january", named[0].declination, -23.0, 0.05);
+    close("july", named[6].declination, 23.1, 0.05);
+    assert_eq!(named[12].label, "06-21");
+    close("midsummer", named[12].declination, 23.44, 0.01);
+    let bad = with("dates = [\"2025-05-01\"]", "dates = [\"02-30\"]");
+    let (f, m) = field_error(&bad);
+    assert_eq!(
+        (f.as_str(), m.as_str()),
+        ("lines[1].dates", "\"02-30\" is not a date like 2025-06-21")
+    );
 }
