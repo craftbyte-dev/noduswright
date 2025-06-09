@@ -516,3 +516,28 @@ fn month_lines_and_short_dates() {
         ("lines[1].dates", "\"02-30\" is not a date like 2025-06-21")
     );
 }
+
+#[test]
+fn drawing_table() {
+    let d = Design::parse(PORCH).unwrap();
+    assert_eq!(d.drawing, noduswright::svg::Options::default());
+    let text = format!("{PORCH}\n[drawing]\nunits = \"in\"\nmargin = 2.5\nnumbers = false\n");
+    let d = Design::parse(&text).unwrap();
+    assert_eq!(d.drawing.units, "in");
+    assert_eq!(d.drawing.margin, 2.5);
+    assert!(!d.drawing.labels);
+    assert!(!d.drawing.date_labels);
+    let none = format!("{PORCH}\n[drawing]\nunits = \"none\"\n");
+    assert_eq!(Design::parse(&none).unwrap().drawing.units, "");
+    for (bad, f, m) in [
+        (
+            "units = \"ft\"",
+            "drawing.units",
+            "\"ft\" is not m, cm, mm, in or none",
+        ),
+        ("margin = -1", "drawing.margin", "-1 is not a margin"),
+    ] {
+        let text = format!("{PORCH}\n[drawing]\n{bad}\n");
+        assert_eq!(field_error(&text), (f.to_string(), m.to_string()), "{bad}");
+    }
+}

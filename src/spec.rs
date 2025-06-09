@@ -98,8 +98,18 @@ struct RawSpec {
     gnomon: RawGnomon,
     face: Option<RawFace>,
     numerals: Option<RawNumerals>,
+    drawing: Option<RawDrawing>,
     #[serde(default)]
     lines: Vec<RawLines>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawDrawing {
+    units: Option<String>,
+    margin: Option<f64>,
+    numbers: Option<bool>,
+    date_labels: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -231,6 +241,8 @@ pub struct Design {
     pub gnomon: Gnomon,
     pub face: Face,
     pub numerals: Numerals,
+    /// How the dial is drawn, unless the command line says otherwise.
+    pub drawing: crate::svg::Options,
     pub lines: Vec<Lines>,
 }
 
@@ -324,6 +336,7 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
         None => Numerals::default(),
         Some(n) => read_numerals(n)?,
     };
+    let drawing = read_drawing(raw.drawing)?;
     let obliquity = sun::obliquity_in(year);
     let mut lines = Vec::new();
     for (k, l) in raw.lines.into_iter().enumerate() {
@@ -487,6 +500,7 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
         gnomon,
         face,
         numerals,
+        drawing,
         lines,
     })
 }
@@ -616,4 +630,28 @@ fn read_date(s: &str, year: i32) -> Result<Date, time::TimeError> {
             .map_err(|_| time::TimeError::BadDate(s.to_string()));
     }
     Date::parse(t)
+}
+
+fn read_drawing(raw: Option<RawDrawing>) -> Result<crate::svg::Options, SpecError> {
+    let mut opt = crate::svg::Options::default();
+    let Some(d) = raw else {
+        return Ok(opt);
+    };
+    if let Some(u) = d.units {
+        opt.units = crate::svg::units(&u).ok_or_else(|| {
+            field(
+                "drawing.units",
+                format!("{u:?} is not m, cm, mm, in or none"),
+            )
+        })?;
+    }
+    if let Some(m) = d.margin {
+        if !(m.is_finite() && m >= 0.0) {
+            return Err(field("drawing.margin", format!("{m} is not a margin")));
+        }
+        opt.margin = m;
+    }
+    opt.labels = d.numbers.unwrap_or(opt.labels);
+    opt.date_labels = d.date_labels.unwrap_or(opt.date_labels);
+    Ok(opt)
 }

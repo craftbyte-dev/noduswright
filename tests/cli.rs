@@ -242,7 +242,7 @@ fn svg_refuses_odd_units() {
     assert_eq!(r.code, cli::PROBLEMS);
     assert_eq!(
         r.err,
-        "noduswright: --units: \"furlong\" is not mm, cm, in or none\n"
+        "noduswright: --units: \"furlong\" is not m, cm, mm, in or none\n"
     );
 }
 
@@ -566,7 +566,7 @@ fn analemmatic_refuses_bad_sizes() {
     ]);
     assert_eq!(
         r.err,
-        "noduswright: --units: \"ft\" is not m, cm, mm or none\n"
+        "noduswright: --units: \"ft\" is not m, cm, mm, in or none\n"
     );
     let r = run(&[
         "analemmatic",
@@ -863,4 +863,22 @@ fn lit_on_a_north_wall_and_the_porch() {
     assert_eq!(r.code, cli::PROBLEMS);
     let r = run(&["lit", "--lat", "52", "--year", "1400"]);
     assert!(r.err.starts_with("noduswright: --year: "));
+}
+
+#[test]
+fn the_spec_says_how_to_draw_and_the_flags_win() {
+    let dir = std::env::temp_dir().join(format!("noduswright-drawing-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let spec = dir.join("porch.toml");
+    let text = std::fs::read_to_string("tests/testdata/porch.toml").unwrap()
+        + "\n[drawing]\nunits = \"cm\"\nmargin = 0\nnumbers = false\ndate_labels = true\n";
+    std::fs::write(&spec, text).unwrap();
+    let r = run(&["svg", spec.to_str().unwrap()]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    assert!(r.out.contains("width=\"600cm\""));
+    assert!(!r.out.contains("class=\"numbers\""));
+    assert!(r.out.contains("class=\"date-labels\""));
+    let r = run(&["svg", "--units", "mm", spec.to_str().unwrap()]);
+    assert!(r.out.contains("width=\"600mm\""));
+    std::fs::remove_dir_all(&dir).unwrap();
 }

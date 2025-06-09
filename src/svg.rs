@@ -35,6 +35,16 @@ impl Default for Options {
     }
 }
 
+/// The unit written on a drawing's size for a name, or `None` for a name
+/// it does not know. `none` gives plain user units.
+pub fn units(name: &str) -> Option<String> {
+    match name {
+        "m" | "cm" | "mm" | "in" => Some(name.to_string()),
+        "none" => Some(String::new()),
+        _ => None,
+    }
+}
+
 /// Escapes text for an attribute or an element.
 pub fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());

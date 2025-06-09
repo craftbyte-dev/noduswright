@@ -22,9 +22,10 @@ pub(super) struct SvgArgs {
     /// Write the drawing here instead of to standard output
     #[arg(short, long)]
     output: Option<PathBuf>,
-    /// The unit the face is measured in: mm, cm, in or none
-    #[arg(long, default_value = "mm")]
-    units: String,
+    /// The unit the face is measured in: m, cm, mm, in or none; the spec's
+    /// drawing table, or mm, when not given
+    #[arg(long)]
+    units: Option<String>,
     /// Leave the hour numbers off
     #[arg(long)]
     no_numbers: bool,
@@ -134,27 +135,26 @@ pub(super) fn layout(a: &LayoutArgs, out: &mut dyn Write) -> Result<()> {
 }
 
 pub(super) fn svg(a: &SvgArgs, out: &mut dyn Write) -> Result<()> {
-    let units = match a.units.as_str() {
-        "mm" | "cm" | "in" => a.units.clone(),
-        "none" => String::new(),
-        other => {
-            return Err(Error::option(
-                "--units",
-                format!("{other:?} is not mm, cm, in or none"),
-            ))
-        }
+    let units = match &a.units {
+        None => None,
+        Some(u) => Some(draw::units(u).ok_or_else(|| {
+            Error::option("--units", format!("{u:?} is not m, cm, mm, in or none"))
+        })?),
     };
     let design = Design::load(&a.spec)?;
     let plan = layout::lay_out(&design);
-    let text = draw::render(
-        &plan,
-        &draw::Options {
-            units,
-            labels: !a.no_numbers,
-            date_labels: a.date_labels,
-            ..draw::Options::default()
-        },
-    );
+    // the command line has the last word over the spec's drawing table
+    let mut opt = design.drawing.clone();
+    if let Some(u) = units {
+        opt.units = u;
+    }
+    if a.no_numbers {
+        opt.labels = false;
+    }
+    if a.date_labels {
+        opt.date_labels = true;
+    }
+    let text = draw::render(&plan, &opt);
     match &a.output {
         Some(path) => std::fs::write(path, text).map_err(|e| Error::file(path, e))?,
         None => out.write_all(text.as_bytes())?,

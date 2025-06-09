@@ -39,7 +39,7 @@ pub(super) struct AnalemmaticArgs {
     /// Also draw the dial as SVG into this file
     #[arg(long)]
     svg: Option<PathBuf>,
-    /// The unit of the drawing: m, cm, mm, or none
+    /// The unit of the drawing: m, cm, mm, in or none
     #[arg(long, default_value = "m")]
     units: String,
 }
@@ -64,20 +64,14 @@ pub(super) struct ShepherdArgs {
     /// Also draw the unrolled surface as SVG into this file
     #[arg(long)]
     svg: Option<PathBuf>,
-    /// The unit of the drawing: m, cm, mm, or none
+    /// The unit of the drawing: m, cm, mm, in or none
     #[arg(long, default_value = "mm")]
     units: String,
 }
 
 fn units_of(units: &str) -> Result<String> {
-    match units {
-        "m" | "cm" | "mm" => Ok(units.to_string()),
-        "none" => Ok(String::new()),
-        other => Err(Error::option(
-            "--units",
-            format!("{other:?} is not m, cm, mm or none"),
-        )),
-    }
+    draw::units(units)
+        .ok_or_else(|| Error::option("--units", format!("{units:?} is not m, cm, mm, in or none")))
 }
 
 pub(super) fn shepherd(a: &ShepherdArgs, out: &mut dyn Write) -> Result<()> {
