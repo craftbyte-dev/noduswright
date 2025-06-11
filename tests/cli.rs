@@ -882,3 +882,59 @@ fn the_spec_says_how_to_draw_and_the_flags_win() {
     assert!(r.out.contains("width=\"600mm\""));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn new_writes_a_spec_that_checks_clean() {
+    let dir = std::env::temp_dir().join(format!("noduswright-new-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (k, args) in [
+        &[
+            "--lat", "52.2", "--lon", "0.12", "--facing", "200.5", "--width", "600", "--height",
+            "450",
+        ][..],
+        &[
+            "--lat", "40", "--tilt", "0", "--width", "400", "--height", "400",
+        ][..],
+        &[
+            "--lat", "-33.9", "--facing", "10", "--width", "800", "--height", "600",
+        ][..],
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut all = vec!["new", "--name", "Mrs \"Hedges\" wall"];
+        all.extend_from_slice(args);
+        let r = run(&all);
+        assert_eq!(r.code, cli::OK, "{}", r.err);
+        assert!(r.out.starts_with("name = \"Mrs \\\"Hedges\\\" wall\"\n"));
+        let path = dir.join(format!("new{k}.toml"));
+        std::fs::write(&path, &r.out).unwrap();
+        let c = run(&["check", path.to_str().unwrap()]);
+        assert_eq!(c.code, cli::OK, "{}\n{}", r.out, c.out);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn new_sizes_the_porch() {
+    let r = run(&[
+        "new", "--lat", "52.2", "--lon", "0.12", "--facing", "200.5", "--width", "600", "--height",
+        "450",
+    ]);
+    assert!(
+        r.out
+            .contains("\n[gnomon]\nfoot = [300, 396]\nheight = 159\n"),
+        "{}",
+        r.out
+    );
+    assert!(r.out.contains("from = \"09:00\"\nto = \"17:00\"\n"));
+    let r = run(&[
+        "new", "--lat", "52", "--tilt", "180", "--width", "100", "--height", "100",
+    ]);
+    assert_eq!(
+        r.err,
+        "noduswright: --facing: the sun never reaches this face round noon\n"
+    );
+    let r = run(&["new", "--lat", "52", "--width", "0", "--height", "100"]);
+    assert_eq!(r.err, "noduswright: width 0 is not a positive size\n");
+}

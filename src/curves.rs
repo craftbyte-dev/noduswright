@@ -170,12 +170,19 @@ pub struct Named {
     pub declination: f64,
 }
 
-/// The equinox and the two solstices for an obliquity of the ecliptic.
-pub fn solstices(obliquity: f64) -> Vec<Named> {
+/// The equinox and the two solstices for an obliquity of the ecliptic, at
+/// a latitude: south of the equator the summer solstice is the one with the
+/// sun furthest south.
+pub fn solstices(obliquity: f64, latitude: f64) -> Vec<Named> {
+    let summer = if latitude < 0.0 {
+        -obliquity
+    } else {
+        obliquity
+    };
     vec![
         Named {
             label: "summer solstice".into(),
-            declination: obliquity,
+            declination: summer,
         },
         Named {
             label: "equinoxes".into(),
@@ -183,7 +190,7 @@ pub fn solstices(obliquity: f64) -> Vec<Named> {
         },
         Named {
             label: "winter solstice".into(),
-            declination: -obliquity,
+            declination: -summer,
         },
     ]
 }

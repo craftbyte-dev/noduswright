@@ -44,6 +44,8 @@ enum Command {
     Eot(site::EotArgs),
     /// When the sun is on a face through the year
     Lit(site::LitArgs),
+    /// Write a starter spec for a face, with the gnomon sized to fit it
+    New(site::NewArgs),
     /// Which way a wall faces, from shadows on a board held square to it
     Decline(site::DeclineArgs),
     /// The angles to set out hour lines from the centre of a dial
@@ -183,6 +185,7 @@ fn dispatch(command: Command, out: &mut dyn Write) -> Result<()> {
         Command::Plane(a) => site::plane(&a, out),
         Command::Eot(a) => site::eot(&a, out),
         Command::Lit(a) => site::lit(&a, out),
+        Command::New(a) => site::new_spec(&a, out),
         Command::Decline(a) => site::decline_command(&a, out),
         Command::Table(a) => site::table(&a, out),
         Command::Layout(a) => dial::layout(&a, out),

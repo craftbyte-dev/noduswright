@@ -149,7 +149,7 @@ fn trace_finds_the_edges() {
 
 #[test]
 fn named_lines() {
-    let s = curves::solstices(23.44);
+    let s = curves::solstices(23.44, 52.0);
     assert_eq!(s.len(), 3);
     assert_eq!(s[0].label, "summer solstice");
     close("winter", s[2].declination, -23.44, 1e-12);
@@ -209,4 +209,12 @@ fn fine_tracing_bridges_a_gap_inside_a_step() {
     let pieces = curves::trace_fine(f, 0.0, 2.0, 1.0, 1e-3);
     assert_eq!(pieces.len(), 1);
     assert!(pieces[0].iter().all(|p| !(0.4..0.6).contains(&p.x)));
+}
+
+#[test]
+fn southern_summer_is_in_december() {
+    let s = curves::solstices(23.44, -33.9);
+    assert_eq!(s[0].label, "summer solstice");
+    close("summer", s[0].declination, -23.44, 1e-12);
+    close("winter", s[2].declination, 23.44, 1e-12);
 }

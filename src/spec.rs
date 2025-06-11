@@ -443,7 +443,7 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
             RawLines::Declinations { set, values, dates } => {
                 let mut named = match set.as_deref() {
                     None => Vec::new(),
-                    Some("solstices") => curves::solstices(obliquity),
+                    Some("solstices") => curves::solstices(obliquity, latitude),
                     Some("zodiac") => curves::zodiac(obliquity),
                     Some("months") => (1..=12)
                         .map(|month| {

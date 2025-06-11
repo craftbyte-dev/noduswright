@@ -27,6 +27,7 @@ pub mod place;
 pub mod plane;
 pub mod read;
 pub mod shepherd;
+pub mod sizing;
 pub mod sky;
 pub mod skylines;
 pub mod spec;

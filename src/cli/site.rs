@@ -425,3 +425,102 @@ pub(super) fn lit(a: &LitArgs, out: &mut dyn Write) -> Result<()> {
     writeln!(out, "on average {:.1} hours a day", total / 12.0)?;
     Ok(())
 }
+
+#[derive(Args)]
+pub(super) struct NewArgs {
+    #[command(flatten)]
+    site: Site,
+    /// Bearing the face looks towards, clockwise from north
+    #[arg(long, allow_hyphen_values = true, default_value_t = 180.0)]
+    facing: f64,
+    /// Tilt of the face from horizontal: 0 level, 90 a wall
+    #[arg(long, default_value_t = 90.0)]
+    tilt: f64,
+    /// Width of the face
+    #[arg(long)]
+    width: f64,
+    /// Height of the face
+    #[arg(long)]
+    height: f64,
+    /// What the dial is called
+    #[arg(long, default_value = "new dial")]
+    name: String,
+}
+
+/// Writes a starter spec for a rectangular face, with the gnomon as tall as
+/// the face allows.
+pub(super) fn new_spec(a: &NewArgs, out: &mut dyn Write) -> Result<()> {
+    let place = a.site.place()?;
+    let plane = Plane::new(a.facing, a.tilt)?;
+    let face = crate::face::Face::Rectangle {
+        width: a.width,
+        height: a.height,
+    };
+    face.check()?;
+    // shadows fall below the nodus on a wall, and away from the sun on a
+    // level face: north of it in the north, south in the south
+    let up = if a.tilt >= 45.0 || place.latitude < 0.0 {
+        0.88
+    } else {
+        0.2
+    };
+    let foot = Vec2::new(a.width / 2.0, a.height * up);
+    let probe = Dial::new(place.latitude, plane, Gnomon { foot, height: 1.0 });
+    let eps = crate::sun::obliquity_in(2025);
+    let height = crate::sizing::fit_height(&probe, &face, &crate::sizing::usual_suns(eps))
+        .ok_or_else(|| Error::option("--facing", "the sun never reaches this face round noon"))?;
+    // round down, so the fit still holds
+    let height = (height * 10.0).floor() / 10.0;
+    let quote = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let text = |from: f64, to: f64| {
+        let mut t = String::new();
+        let mut line = |s: String| {
+            t.push_str(&s);
+            t.push('\n');
+        };
+        line(format!("name = \"{}\"", quote(&a.name)));
+        line("year = 2025".into());
+        line(String::new());
+        line("[place]".into());
+        line(format!("latitude = {}", place.latitude));
+        line(format!("longitude = {}", place.longitude));
+        line(format!("zone = {}", place.zone));
+        line(String::new());
+        line("[plane]".into());
+        line(format!("facing = {}", plane.facing));
+        line(format!("tilt = {}", plane.tilt));
+        line(String::new());
+        line("[gnomon]".into());
+        line(format!("foot = [{}, {}]", foot.x, foot.y));
+        line(format!("height = {height}"));
+        line(String::new());
+        line("[face]".into());
+        line("shape = \"rectangle\"".into());
+        line(format!("width = {}", a.width));
+        line(format!("height = {}", a.height));
+        line(String::new());
+        line("[[lines]]".into());
+        line("kind = \"hours\"".into());
+        line(format!("from = \"{}\"", time::format_time(from)));
+        line(format!("to = \"{}\"", time::format_time(to)));
+        line(String::new());
+        line("[[lines]]".into());
+        line("kind = \"declinations\"".into());
+        line("set = \"solstices\"".into());
+        t
+    };
+    // lay the dial out with every hour, then ask only for those that land
+    let first = crate::spec::Design::parse(&text(0.0, 23.0))?;
+    let drawn: Vec<f64> = crate::layout::lay_out(&first)
+        .hours
+        .iter()
+        .filter(|h| !h.pieces.is_empty())
+        .map(|h| h.time)
+        .collect();
+    let (from, to) = match (drawn.first(), drawn.last()) {
+        (Some(f), Some(t)) => (*f, *t),
+        _ => return Err(Error::option("--facing", "no hour line lands on this face")),
+    };
+    out.write_all(text(from, to).as_bytes())?;
+    Ok(())
+}
