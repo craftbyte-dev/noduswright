@@ -86,3 +86,12 @@ fn format_deg_drops_negative_zero() {
     assert_eq!(angle::format_deg(-12.345, 1), "-12.3°");
     assert_eq!(angle::format_deg(7.0, 0), "7°");
 }
+
+#[test]
+fn format_dm_rounds_once() {
+    // 161°27'29.74" is nearer 27 minutes than 28; rounding the seconds to 30
+    // first would carry it up
+    assert_eq!(angle::format_dm(-161.458_265_4, 'E', 'W'), "161°27'W");
+    assert_eq!(angle::format_dm(-0.004, 'E', 'W'), "0°00'E");
+    assert_eq!(angle::format_dm(10.999, 'N', 'S'), "11°00'N");
+}

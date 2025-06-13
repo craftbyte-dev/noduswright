@@ -110,15 +110,15 @@ impl Dms {
 /// Writes an angle as degrees and minutes with a hemisphere letter, the
 /// way a latitude or longitude is written on a dial: `52°12'N`.
 pub fn format_dm(deg: f64, positive: char, negative: char) -> String {
-    let d = Dms::from_degrees(deg, 0);
-    // round to whole minutes, carrying into the degrees
-    let mut minutes = d.minutes + if d.seconds >= 30.0 { 1 } else { 0 };
-    let mut degrees = d.degrees;
-    if minutes == 60 {
-        minutes = 0;
-        degrees += 1;
-    }
-    let letter = if d.negative { negative } else { positive };
+    // round the whole angle to minutes once; rounding the seconds first and
+    // then the minutes from them can carry a minute too far
+    let total = (deg.abs() * 60.0).round() as u64;
+    let (degrees, minutes) = (total / 60, total % 60);
+    let letter = if deg < 0.0 && total > 0 {
+        negative
+    } else {
+        positive
+    };
     format!("{degrees}°{minutes:02}'{letter}")
 }
 
