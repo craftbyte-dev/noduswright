@@ -938,3 +938,67 @@ fn new_sizes_the_porch() {
     let r = run(&["new", "--lat", "52", "--width", "0", "--height", "100"]);
     assert_eq!(r.err, "noduswright: width 0 is not a positive size\n");
 }
+
+#[test]
+fn sun_on_a_north_wall_at_midsummer() {
+    let r = run(&[
+        "sun",
+        "--lat",
+        "51 30 N",
+        "--lon",
+        "0 7 W",
+        "--date",
+        "2025-06-21",
+        "--facing",
+        "0",
+        "--every",
+        "120",
+    ]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(
+        lines[4],
+        "on the face looking 0.0° tilted 90.0°: 03:50 to 07:23, 16:42 to 20:15"
+    );
+    assert_eq!(lines[5], "  clock  solar  altitude  azimuth  face");
+    assert_eq!(lines[6], "  04:00  03:58      1.2°    52.2°  on");
+    assert_eq!(lines[8], "  08:00  07:58     36.3°    97.5°");
+    assert_eq!(lines[14], "  20:00  19:58      1.8°   306.9°  on");
+    // a face that never sees the sun that day
+    let r = run(&[
+        "sun",
+        "--lat",
+        "51.5",
+        "--date",
+        "2025-12-21",
+        "--facing",
+        "0",
+    ]);
+    assert!(r
+        .out
+        .contains("on the face looking 0.0° tilted 90.0°: never\n"));
+    assert!(!r.out.contains("  on\n"));
+    // the tilt needs a facing
+    let r = run(&[
+        "sun",
+        "--lat",
+        "51.5",
+        "--date",
+        "2025-12-21",
+        "--tilt",
+        "45",
+    ]);
+    assert_eq!(r.code, cli::USAGE);
+    let r = run(&[
+        "sun",
+        "--lat",
+        "51.5",
+        "--date",
+        "2025-12-21",
+        "--facing",
+        "0",
+        "--tilt",
+        "190",
+    ]);
+    assert_eq!(r.code, cli::PROBLEMS);
+}

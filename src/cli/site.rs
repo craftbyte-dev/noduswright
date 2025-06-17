@@ -55,6 +55,13 @@ pub(super) struct SunArgs {
     /// Minutes between rows of the table
     #[arg(long, default_value_t = 60)]
     every: u32,
+    /// Also say when the sun is on a face looking this way, clockwise from
+    /// north
+    #[arg(long, allow_hyphen_values = true)]
+    facing: Option<f64>,
+    /// The tilt of that face: 0 level, 90 a wall
+    #[arg(long, requires = "facing", default_value_t = 90.0)]
+    tilt: f64,
 }
 
 #[derive(Args)]
@@ -107,7 +114,35 @@ pub(super) fn sun(a: &SunArgs, out: &mut dyn Write) -> Result<()> {
         )?,
         None => writeln!(out, "no sunrise or sunset  noon {noon}")?,
     }
-    writeln!(out, "  clock  solar  altitude  azimuth")?;
+    let face = match a.facing {
+        Some(f) => Some(Plane::new(f, a.tilt)?),
+        None => None,
+    };
+    if let Some(plane) = &face {
+        let spells = crate::lit::spells(&place, plane, date);
+        let text = if spells.is_empty() {
+            "never".to_string()
+        } else {
+            spells
+                .iter()
+                .map(|s| {
+                    format!(
+                        "{} to {}",
+                        time::format_time(s.from),
+                        time::format_time(s.to)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        writeln!(
+            out,
+            "on the face looking {:.1}° tilted {:.1}°: {text}",
+            plane.facing, plane.tilt
+        )?;
+    }
+    let column = if face.is_some() { "  face" } else { "" };
+    writeln!(out, "  clock  solar  altitude  azimuth{column}")?;
     let mut rows = 0;
     let mut minute = 0;
     while minute < 1440 {
@@ -117,9 +152,13 @@ pub(super) fn sun(a: &SunArgs, out: &mut dyn Write) -> Result<()> {
         let dir = sky::direction(place.latitude, s.declination, h);
         let alt = sky::altitude(dir);
         if alt > 0.0 {
+            let on = match &face {
+                Some(plane) if dir.dot(plane.normal()) > 0.0 => "  on",
+                _ => "",
+            };
             writeln!(
                 out,
-                "  {}  {}  {:>7.1}°  {:>6.1}°",
+                "  {}  {}  {:>7.1}°  {:>6.1}°{on}",
                 time::format_time(clock),
                 time::format_time(place.apparent_time(date, clock)),
                 alt,
