@@ -120,3 +120,24 @@ fn levels_and_display() {
     assert_eq!(i.to_string(), "note: x");
     assert!(Level::Warning < Level::Note);
 }
+
+#[test]
+fn the_check_says_how_tall_the_gnomon_can_be() {
+    let tall = PORCH.replace("height = 120", "height = 400");
+    let found = issues(&tall);
+    assert!(
+        found.contains(&"warning: a gnomon 400 high throws the shadows round noon off the face; 152 would keep them on".to_string()),
+        "{found:?}"
+    );
+    let short = PORCH.replace("height = 120", "height = 40");
+    let found = issues(&short);
+    assert!(
+        found.contains(
+            &"note: the gnomon could stand 152 high and spread the lines over more of the face"
+                .to_string()
+        ),
+        "{found:?}"
+    );
+    // the porch as drawn is between the two
+    assert!(!issues(PORCH).iter().any(|m| m.contains("gnomon")));
+}

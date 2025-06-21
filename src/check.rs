@@ -40,6 +40,17 @@ impl fmt::Display for Issue {
 /// this crowd their numbers.
 pub const CROWDED: f64 = 25.0;
 
+/// A gnomon shorter than the tallest that fits by this much leaves much of
+/// the face bare.
+pub const ROOM: f64 = 2.0;
+
+/// A height rounded down to three figures or a tenth, whichever is coarser,
+/// so that it still fits.
+fn round_down(h: f64) -> f64 {
+    let step = if h >= 100.0 { 1.0 } else { 0.1 };
+    (h / step).floor() * step
+}
+
 /// A style lower than this many degrees spreads the hour lines a long way.
 pub const LOW_STYLE: f64 = 10.0;
 
@@ -106,7 +117,26 @@ pub fn check(design: &Design, plan: &Layout) -> Vec<Issue> {
         }
     }
 
+    // the tallest gnomon that keeps the shadows round noon on the face
+    let fit = crate::sizing::fit_height(&dial, &plan.face, &crate::sizing::usual_suns(eps));
     let mut notes = Vec::new();
+    if let Some(fit) = fit {
+        let h = dial.gnomon.height;
+        if h > fit * 1.001 {
+            out.push(Issue {
+                level: Level::Warning,
+                message: format!(
+                    "a gnomon {h} high throws the shadows round noon off the face; {} would keep them on",
+                    round_down(fit)
+                ),
+            });
+        } else if h < fit / ROOM {
+            notes.push(format!(
+                "the gnomon could stand {} high and spread the lines over more of the face",
+                round_down(fit)
+            ));
+        }
+    }
     let pol = dial.polar();
     if pol.style_height < LOW_STYLE {
         notes.push(format!(

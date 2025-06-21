@@ -14,7 +14,7 @@ tilt = 90
 
 [gnomon]
 foot = [400, 520]
-height = 110
+height = 94
 
 [face]
 shape = "rectangle"

@@ -151,7 +151,8 @@ struct RawPlane {
 #[serde(deny_unknown_fields)]
 struct RawGnomon {
     foot: [f64; 2],
-    height: f64,
+    height: Option<f64>,
+    style: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -300,15 +301,47 @@ fn build(raw: RawSpec) -> Result<Design, SpecError> {
     let place = Place::new(latitude, longitude, zone).map_err(|e| field("place", e))?;
     let plane = Plane::new(raw.plane.facing.unwrap_or(180.0), raw.plane.tilt)
         .map_err(|e| field("plane", e))?;
-    if !(raw.gnomon.height.is_finite() && raw.gnomon.height > 0.0) {
-        return Err(field(
-            "gnomon.height",
-            format!("{} is not a height above the face", raw.gnomon.height),
-        ));
-    }
+    // the nodus is given by its height, or by the length of the style edge
+    // from the centre of the dial to it, which rises at the style height
+    let height = match (raw.gnomon.height, raw.gnomon.style) {
+        (Some(_), Some(_)) => {
+            return Err(field(
+                "gnomon",
+                "give the height or the style length, not both",
+            ))
+        }
+        (None, None) => {
+            return Err(field(
+                "gnomon",
+                "give the height of the nodus or the length of the style",
+            ))
+        }
+        (Some(h), None) => {
+            if !(h.is_finite() && h > 0.0) {
+                return Err(field(
+                    "gnomon.height",
+                    format!("{h} is not a height above the face"),
+                ));
+            }
+            h
+        }
+        (None, Some(l)) => {
+            if !(l.is_finite() && l > 0.0) {
+                return Err(field("gnomon.style", format!("{l} is not a length")));
+            }
+            let sh = plane.polar(latitude).style_height;
+            if sh < 0.5 {
+                return Err(field(
+                    "gnomon.style",
+                    "the style runs along the face of a polar dial; give the height",
+                ));
+            }
+            l * crate::angle::sin(sh)
+        }
+    };
     let gnomon = Gnomon {
         foot: Vec2::new(raw.gnomon.foot[0], raw.gnomon.foot[1]),
-        height: raw.gnomon.height,
+        height,
     };
     let face = match raw.face {
         // without an outline, a square ten heights across round the foot

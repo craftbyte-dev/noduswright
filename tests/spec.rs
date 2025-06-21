@@ -541,3 +541,47 @@ fn drawing_table() {
         assert_eq!(field_error(&text), (f.to_string(), m.to_string()), "{bad}");
     }
 }
+
+#[test]
+fn a_gnomon_by_its_style_length() {
+    let d = Design::parse(&with("height = 120\n", "style = 200\n")).unwrap();
+    let sh = d.dial().polar().style_height;
+    close(
+        "height",
+        d.gnomon.height,
+        200.0 * noduswright::angle::sin(sh),
+        1e-9,
+    );
+    close("style back", d.dial().style_length().unwrap(), 200.0, 1e-9);
+    let both = with("height = 120\n", "height = 120\nstyle = 200\n");
+    assert_eq!(
+        field_error(&both),
+        (
+            "gnomon".to_string(),
+            "give the height or the style length, not both".to_string()
+        )
+    );
+    let neither = with("height = 120\n", "");
+    assert_eq!(
+        field_error(&neither),
+        (
+            "gnomon".to_string(),
+            "give the height of the nodus or the length of the style".to_string()
+        )
+    );
+    let bad = with("height = 120\n", "style = -3\n");
+    assert_eq!(
+        field_error(&bad),
+        ("gnomon.style".to_string(), "-3 is not a length".to_string())
+    );
+    let polar = with("height = 120\n", "style = 200\n")
+        .replace("facing = 200.5", "facing = 180")
+        .replace("tilt = 90", "tilt = 52.2");
+    assert_eq!(
+        field_error(&polar),
+        (
+            "gnomon.style".to_string(),
+            "the style runs along the face of a polar dial; give the height".to_string()
+        )
+    );
+}
