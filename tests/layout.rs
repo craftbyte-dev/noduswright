@@ -331,3 +331,31 @@ fn month_lines_on_the_porch() {
     };
     assert!((noon_y(jan) - noon_y(dec)).abs() < 5.0);
 }
+
+#[test]
+fn the_substyle_runs_through_the_foot_across_the_face() {
+    let d = porch();
+    let plan = layout::lay_out(&d);
+    assert_eq!(plan.substyle.len(), 1);
+    let s = plan.substyle[0];
+    // through the foot, along the substyle, from edge to edge
+    close(
+        "through the foot",
+        (s.b - s.a).cross(plan.foot - s.a) / s.len(),
+        0.0,
+        1e-9,
+    );
+    close(
+        "along",
+        noduswright::angle::signed(s.heading() - d.dial().polar().substyle + 180.0).abs(),
+        180.0,
+        1e-9,
+    );
+    for p in [s.a, s.b] {
+        let on_edge = p.x.abs() < 1e-9
+            || (p.x - 600.0).abs() < 1e-9
+            || p.y.abs() < 1e-9
+            || (p.y - 450.0).abs() < 1e-9;
+        assert!(on_edge, "{p:?}");
+    }
+}

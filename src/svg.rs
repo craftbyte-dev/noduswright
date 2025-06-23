@@ -22,6 +22,9 @@ pub struct Options {
     pub labels: bool,
     /// Whether to name the declination lines.
     pub date_labels: bool,
+    /// Whether to draw the construction lines: the substyle and a cross at
+    /// the foot, for setting the gnomon.
+    pub construction: bool,
 }
 
 impl Default for Options {
@@ -31,6 +34,7 @@ impl Default for Options {
             margin: 10.0,
             labels: true,
             date_labels: false,
+            construction: false,
         }
     }
 }
@@ -286,6 +290,35 @@ pub fn render(plan: &Layout, opt: &Options) -> String {
         group(
             &mut s,
             r#"<g class="date-labels" font-family="serif" text-anchor="end">"#,
+            &body,
+        );
+    }
+
+    if opt.construction {
+        let mut body = String::new();
+        for seg in &plan.substyle {
+            let (x1, y1) = canvas.at(seg.a);
+            let (x2, y2) = canvas.at(seg.b);
+            let _ = writeln!(
+                body,
+                r#"<line class="substyle" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}"/>"#
+            );
+        }
+        let arm = size / 40.0;
+        for (dx, dy) in [(arm, 0.0), (0.0, arm)] {
+            let (x1, y1) = canvas.at(plan.foot - Vec2::new(dx, dy));
+            let (x2, y2) = canvas.at(plan.foot + Vec2::new(dx, dy));
+            let _ = writeln!(body, r#"<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}"/>"#);
+        }
+        group(
+            &mut s,
+            &format!(
+                r#"<g class="construction" stroke="black" stroke-width="{thin}" stroke-dasharray="{} {} {} {}">"#,
+                num(size / 50.0),
+                num(size / 200.0),
+                num(size / 400.0),
+                num(size / 200.0)
+            ),
             &body,
         );
     }

@@ -32,6 +32,9 @@ pub(super) struct SvgArgs {
     /// Name the declination lines
     #[arg(long)]
     date_labels: bool,
+    /// Draw the substyle and mark the foot, for setting the gnomon
+    #[arg(long)]
+    construction: bool,
 }
 
 #[derive(Args)]
@@ -153,6 +156,9 @@ pub(super) fn svg(a: &SvgArgs, out: &mut dyn Write) -> Result<()> {
     }
     if a.date_labels {
         opt.date_labels = true;
+    }
+    if a.construction {
+        opt.construction = true;
     }
     let text = draw::render(&plan, &opt);
     match &a.output {

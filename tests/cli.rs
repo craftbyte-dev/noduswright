@@ -1002,3 +1002,12 @@ fn sun_on_a_north_wall_at_midsummer() {
     ]);
     assert_eq!(r.code, cli::PROBLEMS);
 }
+
+#[test]
+fn svg_with_construction_lines() {
+    let r = run(&["svg", "--construction", "tests/testdata/porch.toml"]);
+    assert!(r.out.contains("<line class=\"substyle\""));
+    let r = run(&["export", "--format", "json", "tests/testdata/porch.toml"]);
+    let doc: serde_json::Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!(doc["substyle"].as_array().unwrap().len(), 1);
+}

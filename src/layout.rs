@@ -73,6 +73,8 @@ pub struct Layout {
     pub mean: Vec<MeanMark>,
     pub counted: Vec<CountedMark>,
     pub sky: Vec<SkyMark>,
+    /// The substyle across the face, the line the gnomon plate stands on.
+    pub substyle: Vec<Segment>,
 }
 
 /// Degrees of hour angle between the first samples of a declination line,
@@ -187,6 +189,13 @@ pub fn lay_out(design: &Design) -> Layout {
             }
         }
     }
+    // the substyle runs both ways through the foot, as far as the face goes
+    let heading = dial.polar().substyle.to_radians();
+    let along = Vec2::new(heading.cos(), heading.sin()) * reach;
+    let substyle = face.clip_segment(Segment {
+        a: dial.gnomon.foot - along,
+        b: dial.gnomon.foot + along,
+    });
     Layout {
         name: design.name.clone(),
         foot: dial.gnomon.foot,
@@ -197,6 +206,7 @@ pub fn lay_out(design: &Design) -> Layout {
         mean: mean_out,
         counted: counted_out,
         sky: sky_out,
+        substyle,
     }
 }
 

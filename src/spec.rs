@@ -110,6 +110,7 @@ struct RawDrawing {
     margin: Option<f64>,
     numbers: Option<bool>,
     date_labels: Option<bool>,
+    construction: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -686,5 +687,6 @@ fn read_drawing(raw: Option<RawDrawing>) -> Result<crate::svg::Options, SpecErro
     }
     opt.labels = d.numbers.unwrap_or(opt.labels);
     opt.date_labels = d.date_labels.unwrap_or(opt.date_labels);
+    opt.construction = d.construction.unwrap_or(opt.construction);
     Ok(opt)
 }

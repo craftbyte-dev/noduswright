@@ -105,6 +105,7 @@ fn units_and_margin() {
             margin: 0.0,
             labels: true,
             date_labels: false,
+            construction: false,
         },
     );
     assert_eq!(attr(&s, "svg", "width"), "600");
@@ -194,4 +195,22 @@ fn summer_figures_sit_inside_the_others() {
             .count(),
         0
     );
+}
+
+#[test]
+fn construction_lines_on_request() {
+    assert!(!drawing(PORCH, &Options::default()).contains("class=\"construction\""));
+    let s = drawing(
+        PORCH,
+        &Options {
+            construction: true,
+            ..Options::default()
+        },
+    );
+    assert!(s.contains(r#"<g class="construction" stroke="black""#));
+    // the substyle and the two arms of the cross at the foot
+    assert_eq!(s.matches(r#"<line class="substyle""#).count(), 1);
+    let group = s.split(r#"<g class="construction""#).nth(1).unwrap();
+    let group = &group[..group.find("</g>").unwrap()];
+    assert_eq!(group.matches("<line ").count(), 3);
 }

@@ -158,6 +158,11 @@ pub fn json(plan: &Layout) -> String {
         "dates": dates,
         "mean": mean,
         "counted": counted,
+        "substyle": plan
+            .substyle
+            .iter()
+            .map(|s| json!([pair(s.a), pair(s.b)]))
+            .collect::<Vec<_>>(),
         "sky": plan
             .sky
             .iter()

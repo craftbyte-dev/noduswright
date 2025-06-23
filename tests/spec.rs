@@ -585,3 +585,10 @@ fn a_gnomon_by_its_style_length() {
         )
     );
 }
+
+#[test]
+fn construction_in_the_drawing_table() {
+    let text = format!("{PORCH}\n[drawing]\nconstruction = true\n");
+    assert!(Design::parse(&text).unwrap().drawing.construction);
+    assert!(!Design::parse(PORCH).unwrap().drawing.construction);
+}
