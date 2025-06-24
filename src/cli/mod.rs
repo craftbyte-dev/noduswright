@@ -46,6 +46,8 @@ enum Command {
     Lit(site::LitArgs),
     /// Write a starter spec for a face, with the gnomon sized to fit it
     New(site::NewArgs),
+    /// Print the spec format, as a dial to start from
+    Format,
     /// Which way a wall faces, from shadows on a board held square to it
     Decline(site::DeclineArgs),
     /// The angles to set out hour lines from the centre of a dial
@@ -186,6 +188,9 @@ fn dispatch(command: Command, out: &mut dyn Write) -> Result<()> {
         Command::Eot(a) => site::eot(&a, out),
         Command::Lit(a) => site::lit(&a, out),
         Command::New(a) => site::new_spec(&a, out),
+        Command::Format => out
+            .write_all(crate::reference::REFERENCE.as_bytes())
+            .map_err(Error::from),
         Command::Decline(a) => site::decline_command(&a, out),
         Command::Table(a) => site::table(&a, out),
         Command::Layout(a) => dial::layout(&a, out),
