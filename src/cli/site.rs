@@ -43,6 +43,13 @@ pub(super) struct TableArgs {
     /// Minutes between lines
     #[arg(long, default_value_t = 60)]
     every: u32,
+    /// The height of the gnomon, to give a polar dial's offsets in the
+    /// units of the face rather than in gnomon heights
+    #[arg(long)]
+    height: Option<f64>,
+    /// Write the table as CSV, for a spreadsheet
+    #[arg(long)]
+    csv: bool,
 }
 
 #[derive(Args)]
@@ -245,9 +252,36 @@ pub(super) fn table(a: &TableArgs, out: &mut dyn Write) -> Result<()> {
             height: 1.0,
         },
     );
+    let height = match a.height {
+        None => 1.0,
+        Some(h) if h.is_finite() && h > 0.0 => h,
+        Some(h) => {
+            return Err(Error::option(
+                "--height",
+                format!("{h} is not a height above the face"),
+            ))
+        }
+    };
     let pol = dial.polar();
     let eps = crate::sun::obliquity_in(2025);
     let rows = hours::setting_out(&dial, &hours::times(from, to, a.every as f64), -eps, eps);
+    if a.csv {
+        writeln!(out, "hour,from_substyle,from_reference,offset")?;
+        for r in &rows {
+            let offset = r
+                .offset
+                .map(|o| format!("{:.4}", o * height))
+                .unwrap_or_default();
+            writeln!(
+                out,
+                "{},{:.4},{:.4},{offset}",
+                layout::hour_label(r.time),
+                r.from_substyle + 0.0,
+                r.from_reference + 0.0
+            )?;
+        }
+        return Ok(());
+    }
     writeln!(
         out,
         "hour lines for a face looking {:.1}° tilted {:.1}° at {}",
@@ -271,9 +305,14 @@ pub(super) fn table(a: &TableArgs, out: &mut dyn Write) -> Result<()> {
         return Ok(());
     }
     if dial.centre().is_none() {
+        let across = if a.height.is_some() {
+            "in the units of the face"
+        } else {
+            "in gnomon heights"
+        };
         writeln!(
             out,
-            "a polar dial: lines parallel to the substyle, at gnomon heights across"
+            "a polar dial: lines parallel to the substyle, {across} across"
         )?;
         writeln!(out, "hour    offset")?;
         for r in &rows {
@@ -281,7 +320,7 @@ pub(super) fn table(a: &TableArgs, out: &mut dyn Write) -> Result<()> {
                 out,
                 "{:<6}  {:>8.4}",
                 layout::hour_label(r.time),
-                r.offset.unwrap_or(0.0)
+                r.offset.unwrap_or(0.0) * height
             )?;
         }
         return Ok(());

@@ -254,7 +254,13 @@ pub struct Setting {
 /// The clockwise angle as seen from the front of a face, from a reference
 /// heading to a heading, both anticlockwise from `u`.
 fn clockwise(from: f64, to: f64) -> f64 {
-    -angle::signed(to - from)
+    let c = -angle::signed(to - from);
+    // a half turn reads the same either way; call it plus
+    if c <= -180.0 + 1e-9 {
+        180.0
+    } else {
+        c
+    }
 }
 
 /// The setting out table for hours of apparent time: every hour that is

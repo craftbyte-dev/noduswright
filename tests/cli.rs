@@ -309,7 +309,9 @@ fn table_for_a_polar_dial_and_a_horizontal_one() {
         "table", "--lat", "52", "--tilt", "52", "--from", "09:00", "--to", "15:00",
     ]);
     assert!(r.out.contains("substyle straight up"));
-    assert!(r.out.contains("a polar dial"));
+    assert!(r
+        .out
+        .contains("a polar dial: lines parallel to the substyle, in gnomon heights across"));
     assert!(r.out.contains("\n9        -1.0000\n"));
     assert!(r.out.contains("\n15        1.0000\n"));
     let r = run(&[
@@ -1010,4 +1012,39 @@ fn svg_with_construction_lines() {
     let r = run(&["export", "--format", "json", "tests/testdata/porch.toml"]);
     let doc: serde_json::Value = serde_json::from_str(&r.out).unwrap();
     assert_eq!(doc["substyle"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn table_as_csv_and_in_units() {
+    let r = run(&[
+        "table", "--lat", "52", "--facing", "210", "--from", "08:00", "--to", "10:00", "--csv",
+    ]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    assert_eq!(
+        r.out,
+        "hour,from_substyle,from_reference,offset\n8,101.5692,80.2315,\n9,73.8608,52.5231,\n10,50.4406,29.1029,\n"
+    );
+    let r = run(&[
+        "table", "--lat", "52", "--tilt", "52", "--from", "09:00", "--to", "10:00", "--height",
+        "80",
+    ]);
+    assert!(
+        r.out.contains("in the units of the face across"),
+        "{}",
+        r.out
+    );
+    assert!(r.out.contains("\n9       -80.0000\n"), "{}", r.out);
+    let r = run(&[
+        "table", "--lat", "52", "--tilt", "52", "--from", "15:00", "--to", "15:00", "--height",
+        "80", "--csv",
+    ]);
+    assert_eq!(
+        r.out,
+        "hour,from_substyle,from_reference,offset\n15,0.0000,180.0000,80.0000\n"
+    );
+    let r = run(&["table", "--lat", "52", "--height", "0"]);
+    assert_eq!(
+        r.err,
+        "noduswright: --height: 0 is not a height above the face\n"
+    );
 }
