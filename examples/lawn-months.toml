@@ -1,0 +1,35 @@
+# A slate on a low plinth, tilted back a little to shed the rain, with a
+# line for the first of every month and the sun's altitude marked.
+name = "Plinth slate"
+year = 2025
+
+[place]
+latitude = 53.4
+longitude = -2.98
+zone = 0
+
+[plane]
+facing = 180
+tilt = 15
+
+[gnomon]
+foot = [300, 120]
+height = 120
+
+[face]
+shape = "rectangle"
+width = 600
+height = 500
+
+[[lines]]
+kind = "hours"
+from = "08:00"
+to = "16:00"
+
+[[lines]]
+kind = "declinations"
+set = "months"
+
+[[lines]]
+kind = "altitude"
+values = [20, 40, 60]

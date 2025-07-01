@@ -1,0 +1,43 @@
+# A horizontal dial for a garden in Cornwall that keeps the clocks rather
+# than the sun: its hour lines are turned by the twenty minutes of
+# longitude, the noon figure of eight takes up the equation of time, and a
+# second ring of figures gives summer time.
+name = "Cornish garden"
+year = 2025
+
+[place]
+latitude = "50 9 N"
+longitude = "5 4 W"
+zone = 0
+
+[plane]
+tilt = 0
+
+[gnomon]
+foot = [200, 110]
+height = 70
+
+[face]
+shape = "circle"
+centre = [200, 200]
+radius = 200
+
+[numerals]
+summer = 1
+
+[[lines]]
+kind = "hours"
+from = "07:00"
+to = "17:00"
+extent = "style"
+correction = true
+
+[[lines]]
+kind = "mean"
+from = "12:00"
+to = "12:00"
+clock = "zone"
+
+[[lines]]
+kind = "declinations"
+set = "solstices"

@@ -183,6 +183,40 @@ pub fn check(design: &Design, plan: &Layout) -> Vec<Issue> {
             "the face is lit for only {lit_hours:.1} hours at the equinoxes"
         ));
     }
+    // a dial of apparent time alone runs ahead of and behind the clocks
+    let keeps_clock_time = design.lines.iter().any(|l| match l {
+        Lines::Mean { .. } => true,
+        Lines::Hours { shift, .. } => *shift != 0.0,
+        _ => false,
+    });
+    let has_hours = design
+        .lines
+        .iter()
+        .any(|l| matches!(l, Lines::Hours { .. }));
+    if has_hours && !keeps_clock_time {
+        let corrections: Vec<f64> = (0..365)
+            .step_by(4)
+            .map(|n| {
+                let d = crate::time::Date {
+                    year: design.year,
+                    month: 1,
+                    day: 1,
+                }
+                .add_days(n);
+                design.place.dial_correction(d)
+            })
+            .collect();
+        let most = corrections
+            .iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, f64::max);
+        let least = corrections.iter().copied().fold(f64::INFINITY, f64::min);
+        notes.push(format!(
+            "to get clock time add between {} and {} to the dial through the year; noduswright eot makes the table",
+            crate::time::format_minutes(least),
+            crate::time::format_minutes(most)
+        ));
+    }
     let asks_for_hours = design
         .lines
         .iter()

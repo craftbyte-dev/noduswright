@@ -724,7 +724,7 @@ fn check_reports_and_sets_the_exit_code() {
     assert_eq!(r.code, cli::PROBLEMS);
     assert!(r.out.starts_with("warning: 6 is never lit on this face\n"));
     assert!(
-        r.out.ends_with("South porch: 4 warnings, 0 notes\n"),
+        r.out.ends_with("South porch: 4 warnings, 1 note\n"),
         "{}",
         r.out
     );

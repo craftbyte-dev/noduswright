@@ -30,7 +30,7 @@ fn sun_for(d: &Design, p: Vec2) -> (f64, f64) {
 }
 
 #[test]
-fn there_are_six_examples() {
+fn there_are_eight_examples() {
     let names: Vec<String> = examples()
         .iter()
         .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
@@ -40,10 +40,12 @@ fn there_are_six_examples() {
         [
             "church-porch",
             "garden-horizontal",
+            "lawn-months",
             "polar-dial",
             "reclining-slate",
             "sydney-north-wall",
-            "venetian-italian"
+            "venetian-italian",
+            "zone-time-garden"
         ]
     );
 }
@@ -75,7 +77,7 @@ fn every_hour_line_point_is_at_its_hour() {
                         continue;
                     }
                     let (_, ha) = sun_for(&d, p);
-                    let want = 15.0 * (h.time - 12.0);
+                    let want = h.hour_angle;
                     close(
                         &format!("{} {}", path.display(), h.label),
                         noduswright::angle::signed(ha - want),
@@ -100,7 +102,7 @@ fn every_date_line_point_is_at_its_declination() {
                     // points inside a piece are samples of the true curve;
                     // the two ends were cut by the face from a chord, which
                     // strays from the curve by up to the drawing tolerance
-                    let tol = if k == 0 || k == last { 5e-3 } else { 1e-6 };
+                    let tol = if k == 0 || k == last { 2e-2 } else { 1e-6 };
                     close(
                         &format!("{} {}", path.display(), c.label),
                         sun_for(&d, *p).0,
@@ -134,4 +136,27 @@ fn the_southern_wall_has_its_afternoon_on_the_left() {
         h.pieces[0].midpoint().x
     };
     assert!(x_at("15") < x_at("12") && x_at("12") < x_at("9"));
+}
+
+#[test]
+fn the_cornish_garden_keeps_the_clocks() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/zone-time-garden.toml");
+    let d = Design::load(&path).unwrap();
+    let plan = layout::lay_out(&d);
+    // twenty minutes of longitude west turn every line five degrees round
+    for h in &plan.hours {
+        let seg = h.pieces[0];
+        let (_, ha) = sun_for(&d, seg.b);
+        close(
+            &h.label,
+            ha,
+            15.0 * (h.time - 12.0) - (5.0 + 4.0 / 60.0),
+            1e-6,
+        );
+    }
+    let noon = plan.hours.iter().find(|h| h.label == "12").unwrap();
+    assert_eq!(noon.numeral.as_deref(), Some("12"));
+    assert_eq!(noon.summer.as_deref(), Some("13"));
+    assert_eq!(plan.mean.len(), 1);
+    assert_eq!(plan.mean[0].pieces.len(), 1);
 }

@@ -359,3 +359,11 @@ fn the_substyle_runs_through_the_foot_across_the_face() {
         assert!(on_edge, "{p:?}");
     }
 }
+
+#[test]
+fn marks_carry_the_hour_angle_they_are_drawn_for() {
+    let plan = layout::lay_out(&porch());
+    for h in &plan.hours {
+        close(&h.label, h.hour_angle, 15.0 * (h.time - 12.0), 1e-12);
+    }
+}

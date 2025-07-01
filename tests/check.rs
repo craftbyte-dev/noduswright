@@ -23,6 +23,8 @@ fn the_porch_misses_its_early_hours() {
             // the midsummer sun at six in the evening just reaches the wall,
             // grazing it, and throws the shadow far off the side
             "warning: 18 is lit but misses the face",
+            // a dial of apparent time says how far it runs from the clocks
+            "note: to get clock time add between -16m 56s and +13m 46s to the dial through the year; noduswright eot makes the table",
         ]
     );
 }
@@ -91,7 +93,8 @@ fn crowded_hour_lines() {
     let found = issues(crowd);
     // on a face 200 across the numbers need 8 of room, and quarter hours
     // round noon are 6 apart where they would be written
-    assert_eq!(found.len(), 8, "{found:?}");
+    assert_eq!(found.len(), 9, "{found:?}");
+    assert!(found[8].starts_with("note: to get clock time add between "));
     assert_eq!(
         found[0],
         "note: the numbers for 11 and 11:15 would be only 6.3 apart"

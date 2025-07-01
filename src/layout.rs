@@ -15,6 +15,9 @@ use crate::time;
 pub struct HourMark {
     /// Apparent solar time in hours.
     pub time: f64,
+    /// The hour angle the line is drawn for, which differs from the time's
+    /// by the longitude correction on lines that keep zone time.
+    pub hour_angle: f64,
     pub label: String,
     /// The figure written against the line on the dial, if it has one.
     pub numeral: Option<String>,
@@ -128,6 +131,7 @@ pub fn lay_out(design: &Design) -> Layout {
                     let pieces = seg.map(|s| face.clip_segment(s)).unwrap_or_default();
                     hours_out.push(HourMark {
                         time: t,
+                        hour_angle: ha,
                         label: hour_label(t),
                         numeral: design.numerals.label(t),
                         summer: design.numerals.summer_label(t),
