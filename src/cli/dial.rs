@@ -44,6 +44,9 @@ pub(super) struct ReadArgs {
     /// Where the tip of the shadow is on the face, as x,y
     #[arg(long, allow_hyphen_values = true)]
     at: String,
+    /// Write the reading as JSON
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Args)]
@@ -173,6 +176,32 @@ pub(super) fn read_command(a: &ReadArgs, out: &mut dyn Write) -> Result<()> {
         .ok_or_else(|| Error::option("--at", format!("{:?} is not a point like 120,85", a.at)))?;
     let design = Design::load(&a.spec)?;
     let r = read::read_shadow(&design, p);
+    if a.json {
+        let dates: Vec<serde_json::Value> = r
+            .dates
+            .iter()
+            .map(|(d, clock)| {
+                serde_json::json!({"date": d.to_string(), "clock": time::format_time_seconds(*clock)})
+            })
+            .collect();
+        let round = |v: f64| (v * 1e4).round() / 1e4;
+        let doc = serde_json::json!({
+            "at": [p.x, p.y],
+            "possible": r.possible,
+            "declination": round(r.declination),
+            "hour_angle": round(r.hour_angle),
+            "apparent": time::format_time_seconds(r.apparent),
+            "altitude": round(r.altitude),
+            "azimuth": round(r.azimuth),
+            "dates": dates,
+        });
+        writeln!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&doc).unwrap_or_default()
+        )?;
+        return Ok(());
+    }
     writeln!(out, "shadow at {}", point(p))?;
     // within half a minute of noon reads as noon
     let when = if r.hour_angle.abs() * 4.0 < 0.5 {
@@ -255,6 +284,9 @@ pub(super) fn export_command(a: &ExportArgs, out: &mut dyn Write) -> Result<()> 
 pub(super) struct CheckArgs {
     /// The dial's spec, a TOML file
     spec: PathBuf,
+    /// Write what was found as JSON, for another program to read
+    #[arg(long)]
+    json: bool,
 }
 
 /// Prints what the check found; the run fails when there are warnings.
@@ -262,13 +294,39 @@ pub(super) fn check_command(a: &CheckArgs, out: &mut dyn Write) -> Result<bool> 
     let design = Design::load(&a.spec)?;
     let plan = layout::lay_out(&design);
     let found = crate::check::check(&design, &plan);
-    for issue in &found {
-        writeln!(out, "{issue}")?;
-    }
     let warnings = found
         .iter()
         .filter(|i| i.level == crate::check::Level::Warning)
         .count();
+    if a.json {
+        let issues: Vec<serde_json::Value> = found
+            .iter()
+            .map(|i| {
+                serde_json::json!({
+                    "level": match i.level {
+                        crate::check::Level::Warning => "warning",
+                        crate::check::Level::Note => "note",
+                    },
+                    "message": i.message,
+                })
+            })
+            .collect();
+        let doc = serde_json::json!({
+            "name": design.name,
+            "warnings": warnings,
+            "notes": found.len() - warnings,
+            "issues": issues,
+        });
+        writeln!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&doc).unwrap_or_default()
+        )?;
+        return Ok(warnings == 0);
+    }
+    for issue in &found {
+        writeln!(out, "{issue}")?;
+    }
     if found.is_empty() {
         writeln!(out, "{}: nothing to report", design.name)?;
     } else {

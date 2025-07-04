@@ -1048,3 +1048,66 @@ fn table_as_csv_and_in_units() {
         "noduswright: --height: 0 is not a height above the face\n"
     );
 }
+
+#[test]
+fn check_as_json() {
+    let r = run(&["check", "--json", "tests/testdata/porch.toml"]);
+    assert_eq!(r.code, cli::PROBLEMS);
+    let doc: serde_json::Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!(doc["name"], "South porch");
+    assert_eq!(doc["warnings"], 4);
+    assert_eq!(doc["notes"], 1);
+    let issues = doc["issues"].as_array().unwrap();
+    assert_eq!(issues.len(), 5);
+    assert_eq!(issues[0]["level"], "warning");
+    assert_eq!(issues[0]["message"], "6 is never lit on this face");
+    assert_eq!(issues[4]["level"], "note");
+    let r = run(&["check", "--json", "tests/testdata/garden.toml"]);
+    assert_eq!(r.code, cli::OK);
+    let doc: serde_json::Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!(doc["warnings"], 0);
+    assert!(doc["issues"].as_array().unwrap().is_empty());
+    // the text and the json come from the same findings
+    let text = run(&["check", "tests/testdata/italian.toml"]);
+    let json = run(&["check", "--json", "tests/testdata/italian.toml"]);
+    let doc: serde_json::Value = serde_json::from_str(&json.out).unwrap();
+    for issue in doc["issues"].as_array().unwrap() {
+        let line = format!(
+            "{}: {}",
+            issue["level"].as_str().unwrap(),
+            issue["message"].as_str().unwrap()
+        );
+        assert!(text.out.contains(&line), "{line}");
+    }
+    assert_eq!(text.code, json.code);
+}
+
+#[test]
+fn read_as_json() {
+    let r = run(&[
+        "read",
+        "--json",
+        "tests/testdata/porch.toml",
+        "--at",
+        "400,250",
+    ]);
+    assert_eq!(r.code, cli::OK, "{}", r.err);
+    let doc: serde_json::Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!(doc["at"], serde_json::json!([400.0, 250.0]));
+    assert_eq!(doc["possible"], true);
+    assert!((doc["declination"].as_f64().unwrap() - 15.79).abs() < 0.01);
+    assert_eq!(doc["dates"][0]["date"], "2025-05-03");
+    assert!(doc["dates"][0]["clock"]
+        .as_str()
+        .unwrap()
+        .starts_with("14:52"));
+    let r = run(&[
+        "read",
+        "--json",
+        "tests/testdata/porch.toml",
+        "--at",
+        "300,440",
+    ]);
+    let doc: serde_json::Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!(doc["possible"], false);
+}
