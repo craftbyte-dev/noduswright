@@ -37,32 +37,68 @@ pub(super) struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// The sun through one day at a place
+    ///
+    /// Gives the declination, the equation of time, sunrise, noon and
+    /// sunset, then the sun's altitude and bearing through the day. With a
+    /// facing it also says when the sun is on that face.
     Sun(site::SunArgs),
     /// How a polar style stands on a plane
+    ///
+    /// The style height, the substyle and the longitude difference of a
+    /// face, the three numbers every other part of a dial follows from.
     Plane(site::PlaneArgs),
     /// The equation of time through a year, for a plaque beside a dial
+    ///
+    /// Each row gives how fast or slow the sun is and what to add to the
+    /// dial's reading to get the clocks' time at that longitude.
     Eot(site::EotArgs),
     /// When the sun is on a face through the year
+    ///
+    /// The spells of sun on the 21st of each month, worth knowing before a
+    /// wall is given a dial at all.
     Lit(site::LitArgs),
     /// Write a starter spec for a face, with the gnomon sized to fit it
+    ///
+    /// The gnomon is made as tall as the face allows with the shadows
+    /// round noon still on it, and only the hours that land are asked for.
     New(site::NewArgs),
     /// Print the spec format, as a dial to start from
+    ///
+    /// Every table and kind of line, with what each field means. It is a
+    /// working spec in its own right.
     Format,
     /// Which way a wall faces, from shadows on a board held square to it
+    ///
+    /// Hold a level board against the wall with a pin upright in it, note
+    /// the time, and measure the shadow's angle from a line square to the
+    /// wall. A few readings are averaged.
     Decline(site::DeclineArgs),
     /// The angles to set out hour lines from the centre of a dial
+    ///
+    /// For setting out with a protractor rather than from a drawing, from
+    /// the substyle and from the noon reference.
     Table(site::TableArgs),
     /// Set out every line of a dial described in a spec file
     Layout(dial::LayoutArgs),
     /// Draw a dial described in a spec file as SVG
+    ///
+    /// The drawing is at full size, in the unit of the face.
     Svg(dial::SvgArgs),
     /// Read the time from where a shadow falls on a dial
+    ///
+    /// Gives apparent time, and the two dates in the year with that
+    /// declination of the sun with the clock time on each.
     Read(dial::ReadArgs),
     /// Write every point of a dial as data
+    ///
+    /// CSV, JSON, or DXF with a layer for each kind of line.
     Export(dial::ExportArgs),
     /// Set out the gnomon plate for a dial
     Gnomon(dial::GnomonArgs),
     /// Look a dial's spec over for lines that will not show
+    ///
+    /// Warnings are lines asked for that will not be on the dial and a
+    /// gnomon too tall for the face; they make the run fail. Notes do not.
     Check(dial::CheckArgs),
     /// Lay out an analemmatic dial on the ground
     Analemmatic(ground::AnalemmaticArgs),

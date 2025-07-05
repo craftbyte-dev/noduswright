@@ -18,15 +18,20 @@ cargo build --release
 
 | Command | What it is for |
 | --- | --- |
-| `sun` | the sun through one day at a place, with sunrise, noon and sunset |
+| `sun` | the sun through one day at a place, and when it is on a given face |
 | `plane` | how a polar style stands on a face: style height, substyle, longitude difference |
+| `lit` | when the sun is on a face through the year, before choosing a wall |
 | `decline` | which way a wall faces, from the shadow of a pin on a board held square to it |
-| `table` | the angles to set out each hour line from the centre, without a drawing |
+| `new` | a starter spec for a face, with the gnomon sized to fit it |
+| `format` | the spec format, written out as a working dial |
+| `table` | the angles to set out each hour line from the centre, as text or CSV |
 | `layout` | every line of a dial described in a spec file |
-| `svg` | the dial drawn at full size |
-| `export` | every point as CSV or JSON |
+| `svg` | the dial drawn at full size, with construction lines if wanted |
+| `export` | every point as CSV, JSON or layered DXF |
+| `gnomon` | the gnomon plate, drawn flat as a cutting template |
 | `check` | lines that will miss the face, a gnomon the wrong size, crowded numbers |
 | `read` | the time and date from where a shadow falls |
+| `eot` | the equation of time table for a plaque beside the dial |
 | `analemmatic` | the ellipse and date scale of an analemmatic dial |
 | `shepherd` | the hour curves of a pillar dial, unrolled |
 
@@ -74,20 +79,31 @@ set = "solstices"   # or zodiac, or values = [...], or dates = [...]
 ```
 
 Latitudes and longitudes can be written as decimals or in degrees and
-minutes, with or without hemisphere letters.
+minutes, with or without hemisphere letters. `noduswright format` prints
+every field with what it means, and `noduswright new` writes a spec for a
+face to start from.
+
+The gnomon can be given by the length of its style edge instead of the
+height of the nodus. The `[drawing]` table sets the unit, the margin and
+what is drawn; the `svg` command's options override it. `[numerals]` takes
+`summer = 1` for a second ring of figures in summer time.
 
 ### Kinds of line
 
 - `hours`: apparent solar time. By default each line runs between the
   solstice lines, the stretch the nodus reaches. With `extent = "style"` it
-  runs from the centre of the dial, as a long polar style throws it.
+  runs from the centre of the dial, as a long polar style throws it. With
+  `correction = true` the lines are turned by the longitude correction to
+  keep zone time, all but the equation of time.
 - `mean`: clock time, drawn as the figure of eight the shadow traces at
   that time through the year. `clock = "zone"` includes the longitude
   correction; `clock = "local"` keeps the place's own mean time. `half`
   draws only the `rising` or `falling` half of the year.
-- `declinations`: the path of the shadow on given days.
+- `declinations`: the path of the shadow on given days: the solstices, the
+  zodiac, the first of each month, chosen declinations or dates.
 - `italian`, `babylonian`: hours counted from sunset and from sunrise.
 - `temporary`: the daylight split into twelve equal hours.
+- `altitude`, `azimuth`, `horizon`: where the sun stands rather than when.
 
 ## How it works
 
@@ -98,6 +114,10 @@ sun can reach on the face, above the horizon and in front of the plane, is
 found exactly rather than by sampling. Curved lines are sampled and their
 ends found by bisection, then cut to the outline of the face.
 
+A curve is sampled coarsely and then halved wherever it strays from its
+chord by more than a fraction of the face, so tight bends get the points
+they need and straight runs do not.
+
 The tests check the drawing against the sky rather than against itself.
 Every point of every example is traced back through the nodus to the sun
 that would throw it, and its hour angle and declination must match the line
@@ -105,11 +125,12 @@ it is on.
 
 ## Examples
 
-`examples/` has six dials: a declining church porch, a round garden dial
-with zodiac lines and a noon figure of eight, a Venetian wall with Italian
-and Babylonian hours, a north facing wall in Sydney, a reclining slate with
-a five sided face, and a polar dial. CI checks each one and keeps the
-drawings.
+`examples/` has eight dials: a declining church porch, a round garden dial
+with zodiac lines and a noon figure of eight, a Cornish garden dial that
+keeps the clocks, a Venetian wall with Italian and Babylonian hours, a north
+facing wall in Sydney, a reclining slate with a five sided face, a plinth
+slate with month and altitude lines, and a polar dial. CI checks each one
+and keeps the drawings.
 
 ## Development
 

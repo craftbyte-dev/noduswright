@@ -1111,3 +1111,37 @@ fn read_as_json() {
     let doc: serde_json::Value = serde_json::from_str(&r.out).unwrap();
     assert_eq!(doc["possible"], false);
 }
+
+#[test]
+fn every_command_has_help() {
+    for (command, says) in [
+        ("sun", "sunrise, noon and"),
+        ("plane", "style height, the substyle"),
+        ("eot", "what to add to the"),
+        ("lit", "21st of each month"),
+        ("new", "as tall as the face allows"),
+        ("format", "working spec"),
+        ("decline", "level board against the wall"),
+        ("table", "protractor"),
+        ("layout", "Set out every line"),
+        ("svg", "full size"),
+        ("read", "two dates in the year"),
+        ("export", "layer for each kind of line"),
+        ("gnomon", "gnomon plate"),
+        ("check", "Notes do not"),
+        ("analemmatic", "analemmatic dial"),
+        ("shepherd", "pillar dial"),
+    ] {
+        let r = run(&["help", command]);
+        assert_eq!(r.code, cli::OK, "{command}: {}", r.err);
+        let text = r.out.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(text.contains(says), "{command}: {}", r.out);
+        let r = run(&[command, "--help"]);
+        assert_eq!(r.code, cli::OK, "{command}");
+    }
+}
+
+#[test]
+fn the_version_is_0_2() {
+    assert_eq!(run(&["--version"]).out, "noduswright 0.2.0\n");
+}

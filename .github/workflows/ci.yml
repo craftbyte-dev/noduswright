@@ -74,6 +74,14 @@ jobs:
             ./target/release/noduswright check "$spec"
             ./target/release/noduswright svg "$spec" -o "drawings/$(basename "$spec" .toml).svg"
           done
+      - name: the reference spec and a starter spec check clean
+        run: |
+          ./target/release/noduswright format > reference.toml
+          ./target/release/noduswright check reference.toml
+          ./target/release/noduswright new --lat 52.2 --lon 0.12 --facing 200.5 \
+            --width 600 --height 450 --name "starter" > starter.toml
+          ./target/release/noduswright check starter.toml
+          ./target/release/noduswright svg starter.toml -o drawings/starter.svg
       - uses: actions/upload-artifact@v4
         with:
           name: drawings
